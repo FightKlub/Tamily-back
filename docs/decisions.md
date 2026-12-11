@@ -23,11 +23,11 @@ here with a date. Never decide silently.
 - [x] **Author name in Tamil script** (→ §5: `config/authors.yaml`). The video needs it; the content example has Latin
       `author: "Kaniyan Poongundranar"` and the source PDF has no Tamil names. Proposal: an
       owner-written `author_ta` field, locked like the quote (no AI transliteration).
-- [ ] **Kaggle outputs "MP4, WAV".** The notebook makes music only; what is the MP4? (audio-only?)
+- [x] **Kaggle outputs** (→ §5: WAV only). The notebook makes music only; what is the MP4? (audio-only?)
 - [x] **OCR check strictness** (→ §5: ≥ 85 % Tamil, ≥ 95 % English). Tesseract Tamil OCR is never byte-exact → Critic needs a
       similarity threshold (byte-exact lock is enforced on the plan, not on OCR).
-- [ ] **Music length.** 18 s → 0.9× slow-down → ~20 s → trim to 15 s. Confirm.
-- [ ] **ACE-Step 1.5 on a T4 (16 GB):** fits? how long? (research in Phase 2)
+- [x] **Music length** (→ §5: confirmed). 18 s → 0.9× slow-down → ~20 s → trim to 15 s. Confirm.
+- [x] **ACE-Step 1.5 on a T4** (→ §5; timing measured in the first real run): fits? how long? (research in Phase 2)
 - [ ] Which Gemini model + current free-tier limits.
 - [x] **Kaggle token format** (→ §5: new single API token): new single API token (`KAGGLE_API_TOKEN`) vs legacy
       username + key. Check in Phase 0 against the owner's token type.
@@ -107,3 +107,15 @@ here with a date. Never decide silently.
 
 - 2026-12-12 — **left_aligned layout:** the author line sits at the right end of the quote, close
   under it, like a signature (`author_align: quote_right` in `styles.yaml`). Other layouts unchanged.
+- 2026-12-12 — **Music model:** ACE-Step 1.5 **turbo DiT only** (MIT), planner language model OFF
+  (its Qwen-based licence for commercial use is unresolved). 8 inference steps, instrumental
+  (`[Instrumental]` lyrics), prompt describes sound only.
+- 2026-12-12 — **Kaggle output:** one processed **WAV** + `manifest.json` (no MP4). Generate 18 s →
+  slow to 0.9× (pitch + tempo, "slowed" style) → light reverb → low-pass → normalise to −14 LUFS
+  (≈ 20 s); the render tool trims to 15 s with fades.
+- 2026-12-12 — **Model weights** cached once on Kaggle (a one-time "weights" notebook whose output
+  is attached to the music notebook as a source), not downloaded every run.
+- 2026-12-12 — Owner's Kaggle account is phone-verified (needed for GPU). Username: pending.
+- 2026-12-12 — Per-run data reaches the notebook through a private Kaggle dataset (`job.json`),
+  not Kaggle Secrets (secrets may not bind to CLI-pushed notebooks).
+

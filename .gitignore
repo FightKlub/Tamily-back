@@ -33,3 +33,4 @@ runs/
 job.json
 manifest.json
 !tests/fixtures/**
+build/

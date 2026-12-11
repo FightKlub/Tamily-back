@@ -115,12 +115,14 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
     authors = load("authors.yaml", _load_yaml)
     errors = load("errors.yaml", _load_yaml)
     history = load("history.json", _load_json)
+    kaggle = load("kaggle.yaml", _load_yaml)
 
     for data, name, schema in [
         (styles, "styles.yaml", "styles"),
         (authors, "authors.yaml", "authors"),
         (errors, "errors.yaml", "errors"),
         (history, "history.json", "history"),
+        (kaggle, "kaggle.yaml", "kaggle"),
     ]:
         if data is not None:
             problems += _schema_problems(data, schemas / f"{schema}.schema.json", name)

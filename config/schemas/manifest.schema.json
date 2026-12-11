@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "manifest.json (Kaggle music output)",
+  "type": "object",
+  "required": [
+    "run_id",
+    "ok",
+    "failed_stage",
+    "error",
+    "steps",
+    "attempts",
+    "seed",
+    "gpu",
+    "flags",
+    "output",
+    "timings_s"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "failed_stage": {
+      "enum": [
+        null,
+        "job",
+        "gpu",
+        "music_gen",
+        "audio_fx",
+        "validate"
+      ]
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "steps": {
+      "type": "object",
+      "required": [
+        "job",
+        "gpu",
+        "music_gen",
+        "audio_fx",
+        "validate"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "job": {
+          "enum": [
+            "ok",
+            "failed",
+            "skipped",
+            "pending"
+          ]
+        },
+        "gpu": {
+          "enum": [
+            "ok",
+            "failed",
+            "skipped",
+            "pending"
+          ]
+        },
+        "music_gen": {
+          "enum": [
+            "ok",
+            "failed",
+            "skipped",
+            "pending"
+          ]
+        },
+        "audio_fx": {
+          "enum": [
+            "ok",
+            "failed",
+            "skipped",
+            "pending"
+          ]
+        },
+        "validate": {
+          "enum": [
+            "ok",
+            "failed",
+            "skipped",
+            "pending"
+          ]
+        }
+      }
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2
+    },
+    "seed": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "gpu": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "flags": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "length_ok": {
+          "type": "boolean"
+        },
+        "not_silent": {
+          "type": "boolean"
+        },
+        "loudness_ok": {
+          "type": "boolean"
+        },
+        "duration_s": {
+          "type": "number"
+        },
+        "loudness_lufs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "silence_s": {
+          "type": "number"
+        }
+      }
+    },
+    "output": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "timings_s": {
+      "type": "object"
+    }
+  }
+}

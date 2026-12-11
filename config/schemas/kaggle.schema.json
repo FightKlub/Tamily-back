@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "kaggle.yaml",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "username"
+  ],
+  "properties": {
+    "username": {
+      "type": "string",
+      "pattern": "^$|^[A-Za-z0-9_-]{3,40}$"
+    },
+    "music_kernel": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "weights_kernel": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "job_dataset": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "machine_shape": {
+      "type": "string"
+    },
+    "timeout_min": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120
+    },
+    "poll_s": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 300
+    }
+  }
+}
