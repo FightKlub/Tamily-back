@@ -24,7 +24,7 @@ here with a date. Never decide silently.
       `author: "Kaniyan Poongundranar"` and the source PDF has no Tamil names. Proposal: an
       owner-written `author_ta` field, locked like the quote (no AI transliteration).
 - [ ] **Kaggle outputs "MP4, WAV".** The notebook makes music only; what is the MP4? (audio-only?)
-- [ ] **OCR check strictness.** Tesseract Tamil OCR is never byte-exact → Critic needs a
+- [x] **OCR check strictness** (→ §5: ≥ 85 % Tamil, ≥ 95 % English). Tesseract Tamil OCR is never byte-exact → Critic needs a
       similarity threshold (byte-exact lock is enforced on the plan, not on OCR).
 - [ ] **Music length.** 18 s → 0.9× slow-down → ~20 s → trim to 15 s. Confirm.
 - [ ] **ACE-Step 1.5 on a T4 (16 GB):** fits? how long? (research in Phase 2)
@@ -94,4 +94,14 @@ here with a date. Never decide silently.
   one switch (Authentication → Sign In / Providers → Email).
 - 2026-12-11 — Phase 0 secrets (`GEMINI_API_KEY` ×2, `SUPABASE_SECRET_KEY`, `SUPABASE_URL`,
   `GH_PIPELINE_TOKEN`): owner reports them added. Values never seen by Claude.
+- 2026-12-11 — **Text colours:** light = cream #F5EFE6, dark = deep brown #2A211B; per Short the one
+  with the higher WCAG contrast against the background colour is used.
+- 2026-12-11 — **Test text:** the owner types `name_ta` for Kaniyan Poongundranar and the meaning +
+  translation of the 2026-12-15 sample entry. Until then tests use placeholders built only from
+  copies of the existing quote (Claude never writes Tamil) plus a marked English test sentence.
+- 2026-12-11 — **OCR thresholds (Critic + Phase 1 tests):** character similarity ≥ 0.85 for Tamil
+  blocks, ≥ 0.95 for English; the owner's visual check of sample frames is the real Tamil check.
+- 2026-12-11 — **Long text:** wrap at spaces first (never inside a word; owner's own line breaks
+  kept), then shrink all blocks together in 5 % steps down to 70 % of the layout sizes; if it
+  still doesn't fit, stop with a clear "shorten the text" error.
 
