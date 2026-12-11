@@ -1,6 +1,6 @@
 # Phase 1 — Render tool
 
-Status: **in progress** (2026-12-11; the owner said "do it", so this plan is treated as approved. The
+Status: **built; gate passed, owner visual check open** (2026-12-11; the owner said "do it", so this plan is treated as approved. The
 owner can still edit it.)
 
 ## Goal
@@ -82,4 +82,30 @@ None.
 3. Look at the sample frames and say whether the Tamil looks right.
 
 ## Gate result
-_(empty — filled by `/phase-gate 1`)_
+**2026-12-11 — verdict: PASS (automatic), waiting for the owner's visual check**
+Verifier: WSL 48/48 passed, 0 skipped; independent ffprobe on the sample = h264 1080×1920
+yuv420p 30/1 + aac, 15.000 s. Reviewer: nothing blocking. After the review fixes: WSL **51
+passed, 0 skipped**; Windows 26 passed + 25 render tests skipped by design; ruff clean; config OK.
+
+| Brief test | Result |
+|---|---|
+| renders with sample still + sample audio | pass (`test_every_layout_renders` ×3) |
+| Tamil shaped correctly — OCR | pass (`test_ocr_reads_every_block` ×3, ≥ 0.85 / ≥ 0.95) |
+| Tamil shaped correctly — visual | **owner-check**: watch `renders/samples/*.mp4` (or `*.png`) |
+| blocks in order Tamil, translation, meaning | pass (`test_block_order_and_safe_area` ×3) |
+| long text shrinks/wraps, never overflows | pass (wrap/shrink + fit-error tests) |
+| ffprobe: 15 s, 1080×1920, 30 fps, H.264 + AAC | pass (`test_ffprobe_format` ×3 + independent ffprobe) |
+| every layout in styles.yaml renders | pass (3/3) |
+| fades 0.5 s picture + audio; one colour + breathing | pass (fades, audio fades, breathing, 4-corner single-colour) |
+
+**Review fixes applied:** temp folder always removed; BT.709 colour conversion + tags so the
+owner's hex shows unshifted on YouTube (mid-frame colour now within ±8 of the hex); bad hex,
+missing month file or missing layout give a `RenderError`, not a crash; ffmpeg/ffprobe timeout
+(600 s) gives a `RenderError`; new tests: BT.709 tags, bad hex, encode failure + temp cleanup,
+no top-to-bottom gradient.
+
+**Carried forward (non-blocking):** wrap drops a leading space / treats tabs and non-breaking
+spaces as non-breaking (only the drawing, the stored text is unchanged; fine for normal text);
+OCR "swapped blocks" detection becomes meaningful once the owner types the real meaning +
+name_ta; the English placeholder sentence lives only in tests, never in config or upload text;
+the CLI ignores `background` text / `approved` (Director + validation in Phase 4).
