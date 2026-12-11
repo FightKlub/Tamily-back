@@ -105,3 +105,5 @@ here with a date. Never decide silently.
   kept), then shrink all blocks together in 5 % steps down to 70 % of the layout sizes; if it
   still doesn't fit, stop with a clear "shorten the text" error.
 
+- 2026-12-12 — **left_aligned layout:** the author line sits at the right end of the quote, close
+  under it, like a signature (`author_align: quote_right` in `styles.yaml`). Other layouts unchanged.

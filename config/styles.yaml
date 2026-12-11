@@ -39,6 +39,7 @@ layouts:
     order: [quote, author, translation, meaning]
   left_aligned:
     align: left
+    author_align: quote_right   # author line at the right end of the quote, close under it
     block_center_y: 0.44
     max_width_px: 880
     sizes: {quote: 62, author: 40, translation: 40, meaning: 38}

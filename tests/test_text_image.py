@@ -50,6 +50,19 @@ def test_block_order_and_safe_area(layout_name, styles, fonts, sample_texts):
 
 
 @needs_raqm
+def test_left_aligned_author_sits_at_right_end_of_quote(styles, fonts, sample_texts):
+    layout = styles["layouts"]["left_aligned"]
+    ti = build_text_image(sample_texts, layout, fonts, LIGHT)
+    by = {b.name: b for b in ti.blocks}
+    quote, author = by["quote"].box, by["author"].box
+    assert abs(author[2] - quote[2]) <= 2, (quote, author)  # right edges line up
+    assert author[0] > quote[0], "author must not start at the left margin"
+    gap = author[1] - quote[3]
+    other_gap = by["meaning"].box[1] - by["translation"].box[3]
+    assert 0 <= gap < other_gap, "author sits closer under the quote than the other blocks"
+
+
+@needs_raqm
 def test_locked_text_is_drawn_byte_identical(styles, fonts, sample_texts):
     ti = build_text_image(sample_texts, styles["layouts"]["centered_serif"], fonts, LIGHT)
     by = {b.name: b for b in ti.blocks}

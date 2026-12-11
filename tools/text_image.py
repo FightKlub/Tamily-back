@@ -135,12 +135,19 @@ def _try_layout(texts: Texts, layout: dict, fonts: dict[str, Path], scale: float
         h = line_h * len(lines)
         planned.append((name, font, size, lines, line_h, h))
         total_h += h
-    total_h += gap * (len(planned) - 1)
+    gaps = [gap] * (len(planned) - 1)
+    if _author_quote_right(layout):  # author sits close under the quote, like a signature
+        gaps[layout["order"].index("author") - 1] = round(gap / 3)
+    total_h += sum(gaps)
 
     top = round(layout["block_center_y"] * H - total_h / 2)
     if top < SAFE_TOP or top + total_h > SAFE_BOTTOM:
         return None
-    return planned, top, gap, total_h
+    return planned, top, gaps, total_h
+
+
+def _author_quote_right(layout: dict) -> bool:
+    return layout.get("author_align") == "quote_right"
 
 
 def build_text_image(
@@ -174,7 +181,7 @@ def build_text_image(
                 "the text is too long to fit even at 70 % size; please shorten the quote, "
                 "translation or meaning",
             )
-    planned, top, gap, _ = attempt
+    planned, top, gaps, _ = attempt
 
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -183,11 +190,14 @@ def build_text_image(
     left_edge = (W - max_w) // 2
     blocks: list[Block] = []
     y = top
-    for name, font, size, lines, line_h, h in planned:
+    quote_right = left_edge + max_w
+    for idx, (name, font, size, lines, line_h, h) in enumerate(planned):
         x_min, x_max = W, 0
         for i, line in enumerate(lines):
             lw = font.getlength(line)
-            if layout["align"] == "center":
+            if name == "author" and _author_quote_right(layout):
+                x = max(left_edge, quote_right - lw)  # right end lines up with the quote's
+            elif layout["align"] == "center":
                 x = (W - lw) / 2
             else:
                 x = left_edge
@@ -195,6 +205,8 @@ def build_text_image(
             draw.text((x, cy), line, font=font, fill=fill, anchor="lm")
             x_min, x_max = min(x_min, int(x)), max(x_max, int(x + lw) + 1)
         blocks.append(Block(name, texts.block(name), lines, size, (x_min, y, x_max, y + h)))
-        y += h + gap
+        if name == "quote":
+            quote_right = x_max
+        y += h + (gaps[idx] if idx < len(gaps) else 0)
 
     return TextImage(img, blocks, scale, text_colour, dict(fonts))

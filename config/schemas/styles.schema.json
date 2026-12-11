@@ -164,6 +164,12 @@
               "translation",
               "meaning"
             ]
+          },
+          "author_align": {
+            "enum": [
+              "same",
+              "quote_right"
+            ]
           }
         }
       }
