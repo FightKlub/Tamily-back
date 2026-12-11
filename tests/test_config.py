@@ -130,3 +130,39 @@ def test_missing_field(cfg):
 def test_unparseable_yaml(cfg):
     (cfg / "errors.yaml").write_text("- match: [unclosed\n", encoding="utf-8")
     _assert_problem(cfg, "cannot parse")
+
+
+def test_near_duplicate_quote_is_caught_but_stored_text_untouched(cfg):
+    path = cfg / "content" / "2026-12.yaml"
+    entries = load_yaml_text(path.read_text("utf-8"))
+    twin = dict(entries[0], date="2026-12-16")
+    # same words with a zero-width joiner and doubled space: still the same quote
+    twin["quote"] = entries[0]["quote"].replace(" ", "  ", 1) + "\u200d"
+    path.write_text(yaml.safe_dump([*entries, twin], allow_unicode=True), encoding="utf-8")
+    _assert_problem(cfg, "quote already used")
+    reread = load_yaml_text(path.read_text("utf-8"))
+    assert reread[0]["quote"].encode("utf-8") == _brief_quote().encode("utf-8")
+
+
+def test_impossible_date(cfg):
+    _edit_yaml(cfg / "content" / "2026-12.yaml", lambda d: d[0].update(date="2026-12-45"))
+    _assert_problem(cfg, "not a real date")
+
+
+def test_date_outside_file_month(cfg):
+    _edit_yaml(cfg / "content" / "2026-12.yaml", lambda d: d[0].update(date="2027-01-03"))
+    _assert_problem(cfg, "not in this file's month")
+
+
+def test_yml_files_are_checked_too(cfg):
+    src = cfg / "content" / "2026-12.yaml"
+    (cfg / "content" / "2027-01.yml").write_text("- date: nope\n", encoding="utf-8")
+    assert src.exists()
+    _assert_problem(cfg, "content/2027-01.yml")
+
+
+def test_artist_name_at_end_of_prompt(cfg):
+    _edit_yaml(
+        cfg / "styles.yaml", lambda d: d["music_moods"].update(calm="soft strings like Deva")
+    )
+    _assert_problem(cfg, "names 'deva'")

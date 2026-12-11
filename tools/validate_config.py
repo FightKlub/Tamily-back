@@ -8,8 +8,11 @@ Tamil text is compared as-is: never normalised, stripped or re-encoded (hard rul
 
 from __future__ import annotations
 
+import datetime as dt
 import json
+import re
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config"
 
 # Words that must never appear in a music prompt (hard rule 3: describe sound, never name an
-# artist, composer or song). Lower-case substrings.
+# artist, composer or song). Lower-case; matched as whole words. A backstop only: the Director
+# prompt and review are the real guard.
 MUSIC_DENYLIST = (
     "ilaiyaraaja",
     "ilayaraja",
@@ -30,7 +34,7 @@ MUSIC_DENYLIST = (
     "yuvan",
     "msv",
     "viswanathan",
-    "deva ",
+    "deva",
     "vidyasagar",
     "in the style of",
     "cover of",
@@ -47,6 +51,24 @@ _TextDatesLoader.yaml_implicit_resolvers = {
     ch: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:timestamp"]
     for ch, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
 }
+
+
+_DENY_RX = re.compile(r"\b(" + "|".join(re.escape(w) for w in MUSIC_DENYLIST) + r")\b")
+_INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"))
+_MONTH_FILE = re.compile(r"^(\d{4})-(\d{2})\.ya?ml$")
+
+
+def named_artists(text: str) -> list[str]:
+    """Deny-listed names/phrases found in a music prompt."""
+    return sorted(set(_DENY_RX.findall(text.lower())))
+
+
+def quote_key(quote: str) -> str:
+    """Comparison key for the no-repeat check ONLY (hard rule 8). The stored quote is never
+    changed: this copy drops invisible joiners, unifies Unicode form and collapses spaces so a
+    near-identical retype still counts as the same quote."""
+    q = unicodedata.normalize("NFC", quote).translate(_INVISIBLE)
+    return " ".join(q.split())
 
 
 def load_yaml_text(text: str) -> Any:
@@ -104,7 +126,8 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
             problems += _schema_problems(data, schemas / f"{schema}.schema.json", name)
 
     content: dict[str, list] = {}
-    for path in sorted((config_dir / "content").glob("*.yaml")):
+    content_dir = config_dir / "content"
+    for path in sorted([*content_dir.glob("*.yaml"), *content_dir.glob("*.yml")]):
         label = f"content/{path.name}"
         data = load(f"content/{path.name}", _load_yaml)
         if data is None:
@@ -127,9 +150,8 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
     if d["colour"] not in colour_names:
         problems.append(f"styles.yaml: defaults/colour '{d['colour']}' is not in colours")
     for mood, prompt in styles["music_moods"].items():
-        for bad in MUSIC_DENYLIST:
-            if bad in prompt.lower():
-                problems.append(f"styles.yaml: music_moods/{mood}: names '{bad.strip()}'")
+        for bad in named_artists(prompt):
+            problems.append(f"styles.yaml: music_moods/{mood}: names '{bad}'")
 
     # authors: unique ids and numbers
     ids = [a["id"] for a in authors]
@@ -143,26 +165,36 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
     # content entries
     seen_quotes: dict[str, str] = {}
     seen_dates: dict[str, str] = {}
-    history_quotes = {h["quote"] for h in history}
+    history_quotes = {quote_key(h["quote"]) for h in history}
     for label, entries in content.items():
+        month = _MONTH_FILE.match(label.removeprefix("content/"))
+        if month is None:
+            problems.append(f"{label}: file name must be YYYY-MM.yaml")
         for i, e in enumerate(entries):
             where = f"{label}: entry {i} ({e['date']})"
+            try:
+                day = dt.date.fromisoformat(e["date"])
+            except ValueError:
+                problems.append(f"{where}: not a real date")
+            else:
+                if month and (day.year, day.month) != (int(month[1]), int(month[2])):
+                    problems.append(f"{where}: date is not in this file's month")
             if e["date"] in seen_dates:
                 problems.append(f"{where}: date also used in {seen_dates[e['date']]}")
             seen_dates[e["date"]] = label
-            if e["quote"] in seen_quotes:
-                problems.append(f"{where}: quote already used in {seen_quotes[e['quote']]}")
-            seen_quotes[e["quote"]] = where
-            if e["quote"] in history_quotes:
+            key = quote_key(e["quote"])
+            if key in seen_quotes:
+                problems.append(f"{where}: quote already used in {seen_quotes[key]}")
+            seen_quotes[key] = where
+            if key in history_quotes:
                 problems.append(f"{where}: quote already made (history.json)")
             author = by_id.get(e["author_id"])
             if author is None:
                 problems.append(f"{where}: author_id '{e['author_id']}' not in authors.yaml")
             if e["layout"] and e["layout"] not in layouts:
                 problems.append(f"{where}: layout '{e['layout']}' not in styles.yaml")
-            for bad in MUSIC_DENYLIST:
-                if bad in e["music"].lower():
-                    problems.append(f"{where}: music names '{bad.strip()}'")
+            for bad in named_artists(e["music"]):
+                problems.append(f"{where}: music names '{bad}'")
             if e["approved"]:
                 if not e["translation_en"]:
                     problems.append(f"{where}: approved but translation_en is empty")

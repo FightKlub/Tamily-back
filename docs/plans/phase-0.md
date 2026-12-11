@@ -165,4 +165,33 @@ Exactly as in `docs/secrets.md`:
 - S9 (commit + push): waiting for the owner's go.
 
 ## Gate result
-_(empty — filled by `/phase-gate 0`)_
+**2026-12-11 — verdict: PASS** (verifier: 0 failing; reviewer: nothing blocking)
+
+| # | Test | Result |
+|---|---|---|
+| A1 | repo exists | pass — `origin/main` = HEAD, all folders present |
+| A2 | config validates against schemas | pass — "config OK"; pytest 20 passed (25 after review fixes) |
+| A3 | decisions recorded in repo | pass — §2 all ticked, §5 entries dated 2026-12-11, committed |
+| A4 | Auth (owner only) | pass for anonymous + non-owner (nothing readable/writable; Edge Fn 401). Owner-account half **moved to Phase 7** by owner decision (sign-up page, then `app_owner` set by migration) |
+| A5 | status table with RLS | pass — anon gets `[]` / permission denied; writes denied; advisors: only the intended INFO on `app_owner` |
+| A6 | private Storage bucket | pass — `shorts` public=false; anon list `[]`; public URL refused |
+| A7 | Edge Function placeholder | pass — 401 without token and with anon key (owner 200 tested in Phase 7) |
+| A8 | Gemini key → Actions + Edge Fn secret | owner-check — owner reports added (values never seen) |
+| A9 | Tamil font | pass — Tiro Tamil + EB Garamond + OFL tracked; glyph tests pass |
+| A10 | lint | pass — ruff check + format clean |
+
+Live DB: `private_is_owner` run by the owner in SQL Editor; policies verified to use
+`private.is_owner()`; migration history row added so repo and project match.
+
+**Reviewer findings fixed after the gate:** near-duplicate quotes (spaces / zero-width / Unicode
+form) now caught via a comparison-only key; impossible dates, dates outside the file's month,
+`.yml` files and bad month file names caught; artist deny-list matched as whole words; Edge
+Function returns a CORS-safe 500 instead of throwing (redeployed v4, still 401 for anon);
+`.gitattributes` binary lines for media.
+
+**Carried forward (non-blocking):**
+- Phase 7: the website must write quotes as quoted / `|` YAML so line breaks and edge spaces are
+  never folded by YAML (reviewer #1); validator may later reject unsafe styles.
+- Phase 4: Director/Publish must check background + music reuse against `history.json` (rule 8).
+- Phase 3: confirm `upload.txt` uploads as `text/plain; charset=utf-8` and is accepted by the bucket.
+- Phase 6: whoever writes `runs` sets `updated_at` (no trigger).

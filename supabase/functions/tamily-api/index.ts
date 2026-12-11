@@ -31,17 +31,25 @@ function json(body: unknown, status: number, origin: string | null): Response {
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("Origin");
+  try {
+    return await handle(req, origin);
+  } catch (_err) {
+    // never leak details (could include config); always answer with CORS headers
+    return json({ error: "server error" }, 500, origin);
+  }
+});
+
+async function handle(req: Request, origin: string | null): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405, origin);
 
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return json({ error: "not signed in" }, 401, origin);
 
-  const admin = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    { auth: { persistSession: false } },
-  );
+  const url = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !serviceKey) return json({ error: "server error" }, 500, origin);
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 
   // Verify the user's session token with Supabase Auth (rejects anon/publishable keys).
   const { data: userData, error: userErr } = await admin.auth.getUser(auth.slice(7));
@@ -57,4 +65,4 @@ Deno.serve(async (req) => {
   }
 
   return json({ ok: true, user: "owner" }, 200, origin);
-});
+}
