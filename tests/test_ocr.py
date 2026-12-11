@@ -18,21 +18,35 @@ pytestmark = [needs_raqm, needs_ffmpeg, needs_tesseract]
 THRESHOLD = {"tam": 0.85, "eng": 0.95}
 
 
+_JOINERS = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"))
+
+
 def similarity(expected: str, got: str) -> float:
-    a = "".join(expected.split())
-    b = "".join(got.split())
+    """Character similarity ignoring whitespace and the invisible joiners Tesseract emits.
+    (Comparison only: the drawn text itself is checked byte-for-byte in test_text_image.)"""
+    a = "".join(expected.translate(_JOINERS).split())
+    b = "".join(got.translate(_JOINERS).split())
     return SequenceMatcher(None, a, b).ratio()
 
 
-def ocr(img: Image.Image, lang: str) -> str:
-    # dark text on white reads best: greyscale, invert if light text, add margin
+def binarize(img: Image.Image) -> Image.Image:
+    """Black text on white: threshold halfway between darkest and lightest pixel; the
+    majority side (background) becomes white. Upscale 2x and pad for Tesseract."""
     g = ImageOps.grayscale(img)
-    if sum(g.getdata()) / (g.width * g.height) < 128:
-        g = ImageOps.invert(g)
-    g = ImageOps.expand(g, border=40, fill=255)
+    lo, hi = g.getextrema()
+    thr = (lo + hi) / 2
+    bw = g.point(lambda v: 255 if v > thr else 0)
+    hist = bw.histogram()
+    if hist[0] > hist[255]:  # background came out black: flip
+        bw = ImageOps.invert(bw)
+    bw = bw.resize((bw.width * 2, bw.height * 2), Image.Resampling.LANCZOS)
+    return ImageOps.expand(bw, border=60, fill=255)
+
+
+def ocr(img: Image.Image, lang: str) -> str:
     proc = subprocess.run(
         ["tesseract", "stdin", "stdout", "-l", lang, "--psm", "6"],
-        input=_png_bytes(g), capture_output=True, check=True,
+        input=_png_bytes(binarize(img)), capture_output=True, check=True,
     )  # fmt: skip
     return proc.stdout.decode("utf-8")
 

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageStat
 
 from tests.conftest import LAYOUTS, SAMPLES_DIR, extract_frame, needs_ffmpeg, needs_raqm
 from tools.errors import RenderError
@@ -43,8 +44,7 @@ def test_ffprobe_format(layout_name, renders):
 
 
 def _mean(img: Image.Image, box) -> tuple[float, float, float]:
-    px = list(img.convert("RGB").crop(box).getdata())
-    return tuple(sum(c[i] for c in px) / len(px) for i in range(3))
+    return tuple(ImageStat.Stat(img.convert("RGB").crop(box)).mean)
 
 
 def test_fades_and_background_colour(renders, tmp_path):
@@ -92,6 +92,7 @@ def test_save_sample_frames_for_owner(renders):
     SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
     for name, res in renders.items():
         extract_frame(res.out, 7.5, SAMPLES_DIR / f"{name}.png")
+        shutil.copyfile(res.out, SAMPLES_DIR / f"{name}.mp4")  # for the owner to watch
     assert len(list(SAMPLES_DIR.glob("*.png"))) >= len(LAYOUTS)
 
 
