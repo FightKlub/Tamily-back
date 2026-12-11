@@ -1,6 +1,6 @@
 # Phase 1 — Render tool
 
-Status: **built; gate passed, owner visual check open** (2026-12-11; the owner said "do it", so this plan is treated as approved. The
+Status: **DONE — gate PASS, owner visual check passed 2026-12-12** (2026-12-11; the owner said "do it", so this plan is treated as approved. The
 owner can still edit it.)
 
 ## Goal
@@ -82,7 +82,7 @@ None.
 3. Look at the sample frames and say whether the Tamil looks right.
 
 ## Gate result
-**2026-12-11 — verdict: PASS (automatic), waiting for the owner's visual check**
+**Verdict: PASS** (automatic 2026-12-11; owner visual check 2026-12-12)
 Verifier: WSL 48/48 passed, 0 skipped; independent ffprobe on the sample = h264 1080×1920
 yuv420p 30/1 + aac, 15.000 s. Reviewer: nothing blocking. After the review fixes: WSL **51
 passed, 0 skipped**; Windows 26 passed + 25 render tests skipped by design; ruff clean; config OK.
@@ -91,7 +91,7 @@ passed, 0 skipped**; Windows 26 passed + 25 render tests skipped by design; ruff
 |---|---|
 | renders with sample still + sample audio | pass (`test_every_layout_renders` ×3) |
 | Tamil shaped correctly — OCR | pass (`test_ocr_reads_every_block` ×3, ≥ 0.85 / ≥ 0.95) |
-| Tamil shaped correctly — visual | **owner-check**: watch `renders/samples/*.mp4` (or `*.png`) |
+| Tamil shaped correctly — visual | pass — owner checked the samples 2026-12-12 ("others good"; left_aligned author moved right on request) |
 | blocks in order Tamil, translation, meaning | pass (`test_block_order_and_safe_area` ×3) |
 | long text shrinks/wraps, never overflows | pass (wrap/shrink + fit-error tests) |
 | ffprobe: 15 s, 1080×1920, 30 fps, H.264 + AAC | pass (`test_ffprobe_format` ×3 + independent ffprobe) |
