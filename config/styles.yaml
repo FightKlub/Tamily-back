@@ -1,0 +1,67 @@
+# Tamily style bank (brief §10.2). Edited by the owner (later on the website).
+# Background rule (hard rule 5): ONE plain earthy colour per Short, slow breathing brightness only.
+# The owner may type any earthy colour in an entry's `background`; if it is empty the Director
+# picks one of `colours` below, avoiding colours used recently (history.json).
+
+colours:
+  - {name: terracotta, hex: "#B5653B"}
+  - {name: burnt umber, hex: "#6E4B3A"}
+  - {name: ochre, hex: "#C8963E"}
+  - {name: olive, hex: "#6B6B3A"}
+  - {name: clay, hex: "#A86F5C"}
+  - {name: sandstone, hex: "#C9AE8A"}
+  - {name: sage, hex: "#8A9A7B"}
+  - {name: deep teak, hex: "#4E3B2C"}
+
+breathing:
+  amplitude: 0.06      # brightness swings +/- 6 %
+  period_s: 7.5        # one slow brighten-and-dim cycle
+
+# Text colour is chosen per Short: whichever of these two has the higher contrast with the
+# background (brief §8.3).
+text_colours:
+  light: "#F5EFE6"
+  dark: "#2A211B"
+
+fonts:
+  tamil: assets/fonts/TiroTamil-Regular.ttf      # quote, author line, Tamil meaning
+  english: assets/fonts/EBGaramond-Variable.ttf  # English translation
+
+# All layouts: plain text only (no boxes, no borders), four blocks in this order, one still image,
+# block centre slightly above the frame centre (0.5 = middle).
+layouts:
+  centered_serif:
+    align: center
+    block_center_y: 0.44
+    max_width_px: 900
+    sizes: {quote: 64, author: 40, translation: 42, meaning: 40}
+    gap_px: 48
+    order: [quote, author, translation, meaning]
+  left_aligned:
+    align: left
+    block_center_y: 0.44
+    max_width_px: 880
+    sizes: {quote: 62, author: 40, translation: 40, meaning: 38}
+    gap_px: 44
+    order: [quote, author, translation, meaning]
+  tamil_large:
+    align: center
+    block_center_y: 0.43
+    max_width_px: 940
+    sizes: {quote: 80, author: 40, translation: 36, meaning: 34}
+    gap_px: 52
+    order: [quote, author, translation, meaning]
+
+# Music prompt ideas per mood. Describe the SOUND only: never name an artist, film or song.
+music_moods:
+  calm: "slow veena and bamboo flute, soft sustained strings, gentle and nostalgic, 62 BPM, no vocals"
+  proud: "slow stately nadaswaram-like reed melody, warm strings, soft mridangam pulse, dignified, 66 BPM, no vocals"
+  sad: "slow solo flute over low strings and soft tanpura drone, tender and sorrowful, 56 BPM, no vocals"
+  hopeful: "slow bright veena arpeggios, rising strings, light hand percussion, warm and hopeful, 68 BPM, no vocals"
+  devotional: "slow tanpura drone, temple-bell shimmer, soft flute melody, peaceful and devotional, 60 BPM, no vocals"
+  reflective: "slow sparse santoor-like plucks, airy pads, soft strings, thoughtful, 58 BPM, no vocals"
+
+defaults:
+  layout: centered_serif
+  mood: calm
+  colour: terracotta

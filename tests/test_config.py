@@ -1,0 +1,132 @@
+"""Phase 0: config files validate against their schemas; validator catches broken config."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tools.validate_config import DEFAULT_CONFIG, ROOT, load_yaml_text, main, validate
+
+
+def _brief_quote() -> str:
+    brief = (ROOT / "docs" / "brief.md").read_text(encoding="utf-8")
+    return re.search(r"Example quote: (.+?)\. Blank", brief).group(1)
+
+
+def test_repo_config_is_valid():
+    assert validate() == []
+
+
+def test_cli_exit_code_ok(capsys):
+    assert main([]) == 0
+    assert "config OK" in capsys.readouterr().out
+
+
+def test_sample_quote_is_byte_identical_to_brief():
+    entries = load_yaml_text((DEFAULT_CONFIG / "content" / "2026-12.yaml").read_text("utf-8"))
+    assert entries[0]["quote"].encode("utf-8") == _brief_quote().encode("utf-8")
+
+
+def test_layouts_and_colours():
+    styles = load_yaml_text((DEFAULT_CONFIG / "styles.yaml").read_text("utf-8"))
+    assert set(styles["layouts"]) == {"centered_serif", "left_aligned", "tamil_large"}
+    for name, layout in styles["layouts"].items():
+        assert layout["order"] == ["quote", "author", "translation", "meaning"], name
+        assert layout["block_center_y"] < 0.5, f"{name} must sit slightly above centre"
+    assert len(styles["colours"]) == 8
+
+
+def test_authors_complete_and_name_ta_not_invented():
+    authors = load_yaml_text((DEFAULT_CONFIG / "authors.yaml").read_text("utf-8"))
+    assert [a["number"] for a in authors] == list(range(1, 94))
+    # name_ta is owner-typed only; the generated file must leave every one empty.
+    assert all(a["name_ta"] == "" for a in authors)
+
+
+def test_history_is_list():
+    assert isinstance(json.loads((DEFAULT_CONFIG / "history.json").read_text("utf-8")), list)
+
+
+# ---------- broken-config fixtures (built in tmp_path from the real config) ----------
+
+
+@pytest.fixture
+def cfg(tmp_path: Path) -> Path:
+    dst = tmp_path / "config"
+    shutil.copytree(DEFAULT_CONFIG, dst)
+    return dst
+
+
+def _edit_yaml(path: Path, fn) -> None:
+    data = load_yaml_text(path.read_text("utf-8"))
+    fn(data)
+    path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def _assert_problem(cfg: Path, needle: str) -> None:
+    problems = validate(cfg)
+    assert any(needle in p for p in problems), problems
+    assert main([str(cfg)]) == 1
+
+
+def test_bad_hex_colour(cfg):
+    _edit_yaml(cfg / "styles.yaml", lambda d: d["colours"][0].update(hex="terracotta"))
+    _assert_problem(cfg, "colours/0/hex")
+
+
+def test_layout_below_centre(cfg):
+    _edit_yaml(
+        cfg / "styles.yaml", lambda d: d["layouts"]["centered_serif"].update(block_center_y=0.6)
+    )
+    _assert_problem(cfg, "block_center_y")
+
+
+def test_music_prompt_names_artist(cfg):
+    bad = "slow flute like Ilaiyaraaja"
+    _edit_yaml(cfg / "styles.yaml", lambda d: d["music_moods"].update(calm=bad))
+    _assert_problem(cfg, "names 'ilaiyaraaja'")
+
+
+def test_unknown_author(cfg):
+    _edit_yaml(cfg / "content" / "2026-12.yaml", lambda d: d[0].update(author_id="nobody"))
+    _assert_problem(cfg, "not in authors.yaml")
+
+
+def test_approved_needs_translation_meaning_and_name_ta(cfg):
+    _edit_yaml(cfg / "content" / "2026-12.yaml", lambda d: d[0].update(approved=True))
+    problems = validate(cfg)
+    assert any("translation_en is empty" in p for p in problems)
+    assert any("meaning is empty" in p for p in problems)
+    assert any("has no name_ta" in p for p in problems)
+
+
+def test_duplicate_quote_across_months(cfg):
+    src = cfg / "content" / "2026-12.yaml"
+    data = load_yaml_text(src.read_text("utf-8"))
+    data[0]["date"] = "2027-01-01"
+    (cfg / "content" / "2027-01.yaml").write_text(
+        yaml.safe_dump(data, allow_unicode=True), encoding="utf-8"
+    )
+    _assert_problem(cfg, "quote already used")
+
+
+def test_quote_already_in_history(cfg):
+    q = _brief_quote()
+    item = {"date": "2026-11-01", "quote": q, "background": "x", "music": "y", "layout": "z"}
+    (cfg / "history.json").write_text(json.dumps([item], ensure_ascii=False), encoding="utf-8")
+    _assert_problem(cfg, "history.json")
+
+
+def test_missing_field(cfg):
+    _edit_yaml(cfg / "content" / "2026-12.yaml", lambda d: d[0].pop("approved"))
+    _assert_problem(cfg, "'approved' is a required property")
+
+
+def test_unparseable_yaml(cfg):
+    (cfg / "errors.yaml").write_text("- match: [unclosed\n", encoding="utf-8")
+    _assert_problem(cfg, "cannot parse")

@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "styles.yaml",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "colours",
+    "breathing",
+    "text_colours",
+    "fonts",
+    "layouts",
+    "music_moods",
+    "defaults"
+  ],
+  "properties": {
+    "colours": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "hex"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hex": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          }
+        }
+      }
+    },
+    "breathing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "amplitude",
+        "period_s"
+      ],
+      "properties": {
+        "amplitude": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.2
+        },
+        "period_s": {
+          "type": "number",
+          "minimum": 3,
+          "maximum": 15
+        }
+      }
+    },
+    "text_colours": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "light",
+        "dark"
+      ],
+      "properties": {
+        "light": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "dark": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        }
+      }
+    },
+    "fonts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tamil",
+        "english"
+      ],
+      "properties": {
+        "tamil": {
+          "type": "string"
+        },
+        "english": {
+          "type": "string"
+        }
+      }
+    },
+    "layouts": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "align",
+          "block_center_y",
+          "max_width_px",
+          "sizes",
+          "gap_px",
+          "order"
+        ],
+        "properties": {
+          "align": {
+            "enum": [
+              "center",
+              "left"
+            ]
+          },
+          "block_center_y": {
+            "type": "number",
+            "minimum": 0.3,
+            "exclusiveMaximum": 0.5
+          },
+          "max_width_px": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 1000
+          },
+          "sizes": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "quote",
+              "author",
+              "translation",
+              "meaning"
+            ],
+            "properties": {
+              "quote": {
+                "type": "integer",
+                "minimum": 20,
+                "maximum": 120
+              },
+              "author": {
+                "type": "integer",
+                "minimum": 20,
+                "maximum": 120
+              },
+              "translation": {
+                "type": "integer",
+                "minimum": 20,
+                "maximum": 120
+              },
+              "meaning": {
+                "type": "integer",
+                "minimum": 20,
+                "maximum": 120
+              }
+            }
+          },
+          "gap_px": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200
+          },
+          "order": {
+            "const": [
+              "quote",
+              "author",
+              "translation",
+              "meaning"
+            ]
+          }
+        }
+      }
+    },
+    "music_moods": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 10
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "layout",
+        "mood",
+        "colour"
+      ],
+      "properties": {
+        "layout": {
+          "type": "string"
+        },
+        "mood": {
+          "type": "string"
+        },
+        "colour": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+# Secrets: never commit (hard rule 7)
+.env
+.env.*
+!.env.example
+.dev.vars
+kaggle.json
+*credentials*.json
+*service-account*.json
+*.pem
+*.key
+
+# Personal Claude Code settings
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+
+# Generated media and run artefacts
+*.mp4
+*.wav
+*.mp3
+renders/
+runs/
+job.json
+manifest.json
+!tests/fixtures/**

@@ -1,0 +1,16 @@
+# Tamily content for 2026-12: one entry per day (brief §10.1).
+# quote: the owner's Tamil text, shown EXACTLY as written (no AI writes, corrects or retypes it).
+# author_id: an id from config/authors.yaml (its name_ta is shown on the video).
+# background / music / layout: leave "" to let the Director fill them from styles.yaml.
+# translation_en / meaning: Gemini draft edited by the owner; locked once approved: true.
+
+- date: 2026-12-15
+  quote: "யாதும் ஊரே யாவரும் கேளிர்"
+  author_id: kaniyan-poongundranar
+  source: "Purananuru 192"
+  background: "plain terracotta brown, one colour, no mixing"
+  music: "slow veena and flute, soft strings, nostalgic, 65 BPM, no vocals"
+  layout: "centered_serif"
+  meaning: ""
+  translation_en: ""
+  approved: false

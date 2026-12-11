@@ -1,0 +1,97 @@
+# Decisions log
+
+Rule: anything not in `docs/brief.md` is **not decided**. Ask the owner, then record the answer
+here with a date. Never decide silently.
+
+## 1. Diagrams
+- 2026-12-11: The original PNGs (older than the brief) showed an AI-video background design, music
+  fallbacks, Groq, Google Drive and "auth gate / API route" boxes. They were **redrawn** to match
+  the brief + owner updates as Mermaid in `docs/diagrams/*.md` with SVG exports. Old PNGs are in
+  `docs/archive/` for history only; don't use them.
+
+## 2. Open — must ask the owner
+- [x] Exact earthy colour values → see §5 (2026-12-11).
+- [x] Fonts → see §5 (2026-12-11).
+- [x] Layouts → see §5 (2026-12-11).
+- [x] **Storage auto-cleanup** (→ §5: 7 days): after how many days are a Short's files deleted automatically?
+      (A manual Delete after download exists either way.)
+- [x] **GitHub Release** (→ §5: dropped): the original brief also attached the MP4 to a GitHub Release. With
+      outputs now in Supabase Storage, drop the Release, or keep it as a backup copy? (Current
+      docs assume dropped.)
+
+## 3. Gaps found during analysis (ask, don't assume)
+- [x] **Author name in Tamil script** (→ §5: `config/authors.yaml`). The video needs it; the content example has Latin
+      `author: "Kaniyan Poongundranar"` and the source PDF has no Tamil names. Proposal: an
+      owner-written `author_ta` field, locked like the quote (no AI transliteration).
+- [ ] **Kaggle outputs "MP4, WAV".** The notebook makes music only; what is the MP4? (audio-only?)
+- [ ] **OCR check strictness.** Tesseract Tamil OCR is never byte-exact → Critic needs a
+      similarity threshold (byte-exact lock is enforced on the plan, not on OCR).
+- [ ] **Music length.** 18 s → 0.9× slow-down → ~20 s → trim to 15 s. Confirm.
+- [ ] **ACE-Step 1.5 on a T4 (16 GB):** fits? how long? (research in Phase 2)
+- [ ] Which Gemini model + current free-tier limits.
+- [x] **Kaggle token format** (→ §5: new single API token): new single API token (`KAGGLE_API_TOKEN`) vs legacy
+      username + key. Check in Phase 0 against the owner's token type.
+- [ ] **Kaggle → status events:** don't put the Supabase secret key in Kaggle. Proposal: a small
+      status-ingest Edge Function with its own token (Phase 6).
+
+## 4. Environment facts
+- Owner's Windows PC: Python 3.13.1, Node 22.14, npm 10.9, uv 0.11.6, Pillow 13.0.
+- **Missing:** ffmpeg/ffprobe, Tesseract (+ `tam`), `gh`, kaggle CLI, supabase CLI.
+- `claude` CLI: native install at `%USERPROFILE%\.local\bin\claude.exe` (v2.1.345, on user PATH;
+  VS Code terminals restored from an old session may not see it). WSL Ubuntu present.
+- **Pillow has no libraqm on Windows** → render code and tests run in WSL Ubuntu or CI.
+- Project lives at `C:\Users\jerom\Projects\Tamily-back` and `...\Tamily-Front` (own git repos;
+  clones of FightKlub/Tamily-back and FightKlub/Tamily-Front). The original
+  `Desktop\New folder\YT` folder sits inside a Desktop-wide git repo; it is kept until the owner
+  confirms Tamily-back is pushed, then may be deleted.
+
+## 5. Decisions made
+- 2026-12-11 — Brief markdown + owner updates is the source of truth (PDF superseded where different).
+- 2026-12-11 — Channel name **Tamily**. Repos: `FightKlub/Tamily-Front` (public website),
+  `FightKlub/Tamily-back` (private pipeline). Supabase project `mznilrbfkcvarvxmewst` (org "Tamily").
+- 2026-12-11 — **Google Drive removed.** Assets and outputs in a **Supabase Storage private
+  bucket** (music, MP4, upload.txt). Website downloads via Edge-Function signed URL. Delete action
+  after download + auto-cleanup (days: open). Website shows a message when the project is paused.
+  `history.json` stays in Tamily-back. *Closes the earlier "Google Drive auth" question.*
+- 2026-12-11 — MCP servers per phase (table in CLAUDE.md); Gmail, Calendar, Claude Docs stay off.
+- 2026-12-11 — Secrets are never pasted into chat; `docs/secrets.md` says where each goes. The
+  GitHub token pasted in chat earlier is revoked and must never be used.
+- 2026-12-11 — **Background colour (changes hard rule 5):** the owner types the background per
+  Short in the website's entry field (any earthy colour, free text). Empty field → the Director
+  picks from a **default list** in `styles.yaml`, avoiding recent colours. Still exactly **one plain
+  colour with slow breathing**, made by FFmpeg; no gradient, no second colour. Starter list
+  (editable on the website): terracotta #B5653B, burnt umber #6E4B3A, ochre #C8963E, olive
+  #6B6B3A, clay #A86F5C, sandstone #C9AE8A, sage #8A9A7B, deep teak #4E3B2C. Free text → one hex is
+  resolved by the Director and checked by Validate plan (earthy range check: Phase 4).
+- 2026-12-11 — **Fonts:** Tiro Tamil (Tamil quote, author line, Tamil meaning) + EB Garamond
+  (English translation). Both SIL OFL, from Google Fonts; font files + licence kept in the repo.
+- 2026-12-11 — **Layouts:** 3, plain text only (no boxes/borders): `centered_serif` (all centred),
+  `left_aligned` (all blocks left, ragged right), `tamil_large` (larger Tamil quote, smaller
+  translation + meaning, centred). All slightly above centre.
+- 2026-12-11 — **Storage auto-cleanup after 7 days** (plus manual Delete after download).
+- 2026-12-11 — **GitHub Release dropped**; outputs only in Supabase Storage.
+- 2026-12-11 — **Author Tamil name:** `config/authors.yaml`, one row per author with `name_en` and
+  `name_ta`. `name_ta` is typed by the owner once, locked like the quote (no AI writes it). Daily
+  entries reference the author; the render uses `name_ta` byte-for-byte.
+- 2026-12-11 — **Login:** one account only. Supabase Auth needs an email, so: email + password,
+  display name "Jerome Richard". Public sign-ups disabled; owner creates the user himself in the
+  Supabase dashboard (password never in chat/files). RLS + Edge Function allow only that user id.
+  Login form hardening: Supabase rate limits, Cloudflare Turnstile CAPTCHA (free), input length
+  limits, no raw HTML rendering, strict CSP (details Phase 7).
+- 2026-12-11 — **Kaggle token:** owner has the new single API token → secret `KAGGLE_API_TOKEN`
+  (Phase 2).
+- 2026-12-11 — The two source PDFs are committed to the private repo.
+- 2026-12-11 — `name_ta` in `config/authors.yaml` is filled by the owner, only for authors about
+  to be used; an approved entry needs its author's `name_ta`.
+- 2026-12-11 — **Phase 0 plan approved** by the owner.
+- 2026-12-11 — **Sign-ups stay ON** (owner's choice; replaces "public sign-ups disabled" above).
+  The website (Phase 7) gets a first-time **sign-up page: name, password, confirm password**
+  (Supabase also needs an email field); afterwards the owner only logs in with that account.
+  Safety does not depend on sign-ups: only the user id in `public.app_owner` can read data or
+  call the Edge Function; any other account gets nothing. The owner row is set **manually** (a
+  migration, after the owner confirms which account is his), never "first sign-up wins".
+  Note for the owner: strangers can still create empty accounts; turning sign-ups off later is
+  one switch (Authentication → Sign In / Providers → Email).
+- 2026-12-11 — Phase 0 secrets (`GEMINI_API_KEY` ×2, `SUPABASE_SECRET_KEY`, `SUPABASE_URL`,
+  `GH_PIPELINE_TOKEN`): owner reports them added. Values never seen by Claude.
+

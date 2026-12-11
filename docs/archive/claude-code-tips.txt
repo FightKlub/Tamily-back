@@ -1,0 +1,23 @@
+To get the most out of Claude Code when building an app, treat it like an engineered engineering team with tight context and clear verification loops rather than a single chat box.
+
+1. Set Up Context & Plan Before Coding
+
+• Write a concise CLAUDE.md: Keep it under ~200 lines with your tech stack, folder structure, build/test commands, and hard rules (like never committing secrets).
+• Use Plan Mode first: Have Claude explore the codebase, ask clarifying questions, and write a spec/plan before touching code. Edit the plan yourself instead of blindly approving it.
+• Keep context fresh: Monitor usage with /context and /cost, proactively compact long threads, and turn off unused MCP tools so they don't bloat your context window.
+
+2. Orchestrate Sub-Agents & Parallel Workflows
+
+• Specialize via sub-agents (/agents): Split roles into separate context windows—such as a docs/research explorer, coder, code reviewer, and test/UI verifier. Tell sub-agents to return concise summaries (or only failing test output) so your main thread stays lean.
+• Run independent tasks in parallel: Launch parallel sub-agents for separate research tracks or reviews to avoid single-thread bottlenecks and bias.
+• Use Git worktrees for parallel branches: If running multiple Claude Code sessions or headless runs (claude -p) at once, isolate them with Git worktrees or containers so agents don't clobber each other's files.
+• Match model tier to the task: Use heavier reasoning models for architecture, planning, and tricky reviews, while delegating routine edits, exploration, or docs lookup to faster/cheaper models. Community setups like ykdojo/claude-code-tips on GitHub and guides like How to Orchestrate 100+ Agents With Claude Code also detail worktree, status-line, and headless orchestration patterns.
+
+3. Build Tight Verification Loops
+
+• Give Claude ways to self-check: Hook it up to unit tests, typecheckers, linters, or browser automation (like Playwright) so it can catch and fix its own mistakes autonomously.
+• Break work into small, testable slices: Ship features incrementally, review diffs manually, and step in yourself for small tweaks or stubborn bugs instead of looping endlessly.
+To help you tailor a concrete setup, share your:
+• App type and tech stack (e.g., web app, backend API, mobile, stack choices)
+• Workflow style (single terminal session, IDE extension, or parallel agents/worktrees)
+• Main bottleneck (token/usage limits, code quality, or planning/architecture)

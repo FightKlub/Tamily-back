@@ -1,0 +1,32 @@
+[project]
+name = "tamily-back"
+version = "0.1.0"
+description = "Tamily: daily Tamil-quote YouTube Short generator (pipeline)"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "jsonschema>=4.22",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.2",
+    "fonttools>=4.53",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+".claude/hooks/*.py" = ["E501"]   # long regexes / user-facing messages

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "authors.yaml",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "number",
+      "name_en",
+      "name_ta",
+      "era",
+      "dates"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "number": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "name_en": {
+        "type": "string",
+        "minLength": 1
+      },
+      "name_ta": {
+        "type": "string"
+      },
+      "era": {
+        "type": "string"
+      },
+      "dates": {
+        "type": "string"
+      },
+      "nationalised": {
+        "type": "boolean"
+      },
+      "pd_from": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    }
+  }
+}

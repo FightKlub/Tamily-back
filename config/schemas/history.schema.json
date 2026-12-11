@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "history.json",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "date",
+      "quote",
+      "background",
+      "music",
+      "layout"
+    ],
+    "properties": {
+      "date": {
+        "type": "string"
+      },
+      "quote": {
+        "type": "string",
+        "minLength": 1
+      },
+      "background": {
+        "type": "string"
+      },
+      "music": {
+        "type": "string"
+      },
+      "layout": {
+        "type": "string"
+      },
+      "status": {
+        "enum": [
+          "published",
+          "discarded"
+        ]
+      }
+    }
+  }
+}

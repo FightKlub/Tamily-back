@@ -1,0 +1,669 @@
+# Tamily authors (source list: Tamil_Visionaries.pdf; index: docs/authors.md)
+# name_ta = the author's name in Tamil script, as shown on the video ("— <name_ta>").
+#   Typed by the owner only. Locked like the quote: no AI writes, corrects or retypes it.
+#   Fill it before approving an entry by that author.
+# pd_from is information only; the system never blocks an author (the owner decides).
+- id: tolkappiyar
+  number: 1
+  name_en: Tolkappiyar
+  name_ta: ''
+  era: Sangam age
+  dates: c. 3rd c. BCE (debated)
+- id: kapilar
+  number: 2
+  name_en: Kapilar
+  name_ta: ''
+  era: Sangam age
+  dates: c. 1st–3rd c. CE
+- id: paranar
+  number: 3
+  name_en: Paranar
+  name_ta: ''
+  era: Sangam age
+  dates: Sangam
+- id: nakkeerar
+  number: 4
+  name_en: Nakkeerar
+  name_ta: ''
+  era: Sangam age
+  dates: Sangam
+- id: kaniyan-poongundranar
+  number: 5
+  name_en: Kaniyan Poongundranar
+  name_ta: ''
+  era: Sangam age
+  dates: Sangam
+- id: avvaiyar
+  number: 6
+  name_en: Avvaiyar
+  name_ta: ''
+  era: Sangam age
+  dates: Sangam; later Avvaiyar c. 12th c.
+- id: thiruvalluvar
+  number: 7
+  name_en: Thiruvalluvar
+  name_ta: ''
+  era: Post-Sangam and ethical literature
+  dates: c. 1st c. BCE – 5th c. CE
+- id: ilango-adigal
+  number: 8
+  name_en: Ilango Adigal
+  name_ta: ''
+  era: Post-Sangam and ethical literature
+  dates: c. 2nd–5th c.
+- id: seethalai-sathanar
+  number: 9
+  name_en: Seethalai Sathanar
+  name_ta: ''
+  era: Post-Sangam and ethical literature
+  dates: c. 2nd–6th c.
+- id: karaikkal-ammaiyar
+  number: 10
+  name_en: Karaikkal Ammaiyar
+  name_ta: ''
+  era: Bhakti age
+  dates: c. 6th c.
+- id: thirumoolar
+  number: 11
+  name_en: Thirumoolar
+  name_ta: ''
+  era: Bhakti age
+  dates: c. 5th–7th c.
+- id: thirugnana-sambandar
+  number: 12
+  name_en: Thirugnana Sambandar
+  name_ta: ''
+  era: Bhakti age
+  dates: 7th c.
+- id: thirunavukkarasar
+  number: 13
+  name_en: Thirunavukkarasar (Appar)
+  name_ta: ''
+  era: Bhakti age
+  dates: 7th c.
+- id: sundarar
+  number: 14
+  name_en: Sundarar
+  name_ta: ''
+  era: Bhakti age
+  dates: 8th c.
+- id: periyazhvar
+  number: 15
+  name_en: Periyazhvar
+  name_ta: ''
+  era: Bhakti age
+  dates: 8th c.
+- id: andal
+  number: 16
+  name_en: Andal
+  name_ta: ''
+  era: Bhakti age
+  dates: 8th c.
+- id: thirumangai-azhwar
+  number: 17
+  name_en: Thirumangai Azhwar
+  name_ta: ''
+  era: Bhakti age
+  dates: 8th c.
+- id: nammazhvar
+  number: 18
+  name_en: Nammazhvar
+  name_ta: ''
+  era: Bhakti age
+  dates: c. 8th–9th c.
+- id: manikkavasagar
+  number: 19
+  name_en: Manikkavasagar
+  name_ta: ''
+  era: Bhakti age
+  dates: c. 9th c.
+- id: thiruthakka-thevar
+  number: 20
+  name_en: Thiruthakka Thevar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: c. 9th–10th c.
+- id: pattinathar
+  number: 21
+  name_en: Pattinathar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: c. 10th c.
+- id: sivavakkiyar
+  number: 22
+  name_en: Sivavakkiyar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: Siddhar, uncertain
+- id: ottakoothar
+  number: 23
+  name_en: Ottakoothar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: 12th c.
+- id: jayamkondar
+  number: 24
+  name_en: Jayamkondar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: 12th c.
+- id: kambar
+  number: 25
+  name_en: Kambar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: 12th c.
+- id: sekkizhar
+  number: 26
+  name_en: Sekkizhar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: 12th c.
+- id: pugazhendi
+  number: 27
+  name_en: Pugazhendi
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: c. 12th–13th c.
+- id: pavananthi-munivar
+  number: 28
+  name_en: Pavananthi Munivar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: 13th c.
+- id: parimelazhagar
+  number: 29
+  name_en: Parimelazhagar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: 13th c.
+- id: villiputhurar
+  number: 30
+  name_en: Villiputhurar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: 14th c.
+- id: kalamegam
+  number: 31
+  name_en: Kalamegam
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: 15th c.
+- id: arunagirinathar
+  number: 32
+  name_en: Arunagirinathar
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: 15th c.
+- id: athiveerarama-pandiyan
+  number: 33
+  name_en: Athiveerarama Pandiyan
+  name_ta: ''
+  era: Medieval and Chola imperial era
+  dates: 16th c.
+- id: kumaraguruparar
+  number: 34
+  name_en: Kumaraguruparar
+  name_ta: ''
+  era: Late medieval and early modern
+  dates: 1625–1688
+- id: umaru-pulavar
+  number: 35
+  name_en: Umaru Pulavar
+  name_ta: ''
+  era: Late medieval and early modern
+  dates: 1642–1703
+- id: veeramamunivar
+  number: 36
+  name_en: Veeramamunivar (Beschi)
+  name_ta: ''
+  era: Late medieval and early modern
+  dates: 1680–1747
+- id: thayumanavar
+  number: 37
+  name_en: Thayumanavar
+  name_ta: ''
+  era: Late medieval and early modern
+  dates: 1705–1742
+- id: sivagnana-munivar
+  number: 38
+  name_en: Sivagnana Munivar
+  name_ta: ''
+  era: Late medieval and early modern
+  dates: d. 1785
+- id: gopalakrishna-bharathi
+  number: 39
+  name_en: Gopalakrishna Bharathi
+  name_ta: ''
+  era: Late medieval and early modern
+  dates: 1810–1896
+- id: meenakshisundaram-pillai
+  number: 40
+  name_en: Meenakshisundaram Pillai
+  name_ta: ''
+  era: Late medieval and early modern
+  dates: 1815–1876
+- id: arumuga-navalar
+  number: 41
+  name_en: Arumuga Navalar
+  name_ta: ''
+  era: Tamil renaissance and colonial era
+  dates: 1822–1879
+  nationalised: false
+  pd_from: PD
+- id: vallalar
+  number: 42
+  name_en: Vallalar (Ramalinga Swamigal)
+  name_ta: ''
+  era: Tamil renaissance and colonial era
+  dates: 1823–1874
+  nationalised: false
+  pd_from: PD
+- id: mayuram-vedanayagam-pillai
+  number: 43
+  name_en: Mayuram Vedanayagam Pillai
+  name_ta: ''
+  era: Tamil renaissance and colonial era
+  dates: 1826–1889
+  nationalised: false
+  pd_from: PD
+- id: h-a-krishna-pillai
+  number: 44
+  name_en: H.A. Krishna Pillai
+  name_ta: ''
+  era: Tamil renaissance and colonial era
+  dates: 1827–1900
+  nationalised: false
+  pd_from: PD
+- id: c-w-damodaram-pillai
+  number: 45
+  name_en: C.W. Damodaram Pillai
+  name_ta: ''
+  era: Tamil renaissance and colonial era
+  dates: 1832–1901
+  nationalised: false
+  pd_from: PD
+- id: iyothee-thassar
+  number: 46
+  name_en: Iyothee Thassar
+  name_ta: ''
+  era: Tamil renaissance and colonial era
+  dates: 1845–1914
+  nationalised: false
+  pd_from: PD
+- id: u-ve-swaminatha-iyer
+  number: 47
+  name_en: U.Ve. Swaminatha Iyer
+  name_ta: ''
+  era: Tamil renaissance and colonial era
+  dates: 1855–1942
+  nationalised: false
+  pd_from: PD
+- id: v-o-chidambaram-pillai
+  number: 48
+  name_en: V.O. Chidambaram Pillai
+  name_ta: ''
+  era: Tamil renaissance and colonial era
+  dates: 1872–1936
+  nationalised: false
+  pd_from: PD
+- id: maraimalai-adigal
+  number: 49
+  name_en: Maraimalai Adigal
+  name_ta: ''
+  era: Tamil renaissance and colonial era
+  dates: 1876–1950
+  nationalised: false
+  pd_from: PD
+- id: kavimani-desigavinayagam-pillai
+  number: 50
+  name_en: Kavimani Desigavinayagam Pillai
+  name_ta: ''
+  era: Tamil renaissance and colonial era
+  dates: 1876–1954
+  nationalised: false
+  pd_from: PD
+- id: periyar-e-v-ramasamy
+  number: 51
+  name_en: Periyar E.V. Ramasamy
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1879–1973
+  nationalised: false
+  pd_from: '2034'
+- id: va-ve-su-iyer
+  number: 52
+  name_en: Va.Ve.Su. Iyer
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1881–1925
+  nationalised: false
+  pd_from: PD
+- id: subramania-bharathi
+  number: 53
+  name_en: Subramania Bharathi
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1882–1921
+  nationalised: true
+  pd_from: null
+- id: thiru-vi-ka
+  number: 54
+  name_en: Thiru.Vi.Ka
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1883–1953
+  nationalised: false
+  pd_from: PD
+- id: namakkal-kavignar
+  number: 55
+  name_en: Namakkal Kavignar
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1888–1972
+  nationalised: false
+  pd_from: '2033'
+- id: bharathidasan
+  number: 56
+  name_en: Bharathidasan
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1891–1964
+  nationalised: true
+  pd_from: null
+- id: shuddhananda-bharati
+  number: 57
+  name_en: Shuddhananda Bharati
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1897–1990
+  nationalised: false
+  pd_from: '2051'
+- id: devaneya-pavanar
+  number: 58
+  name_en: Devaneya Pavanar
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1902–1981
+  nationalised: false
+  pd_from: '2042'
+- id: k-kamarajar
+  number: 59
+  name_en: K. Kamarajar
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1903–1975
+  nationalised: false
+  pd_from: '2036'
+- id: c-n-annadurai
+  number: 60
+  name_en: C.N. Annadurai (Anna)
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1909–1969
+  nationalised: false
+  pd_from: '2030'
+- id: mu-varadarasan
+  number: 61
+  name_en: Mu. Varadarasan
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1912–1974
+  nationalised: false
+  pd_from: '2035'
+- id: m-karunanidhi
+  number: 62
+  name_en: M. Karunanidhi (Kalaignar)
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1924–2018
+  nationalised: false
+  pd_from: '2079'
+- id: perunchithiranar
+  number: 63
+  name_en: Perunchithiranar
+  name_ta: ''
+  era: Freedom struggle, reform, Dravidian movement
+  dates: 1933–1995
+  nationalised: false
+  pd_from: '2056'
+- id: kalki-r-krishnamurthy
+  number: 64
+  name_en: Kalki R. Krishnamurthy
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1899–1954
+  nationalised: false
+  pd_from: PD
+- id: ku-pa-ra
+  number: 65
+  name_en: Ku.Pa.Ra
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1902–1944
+  nationalised: false
+  pd_from: PD
+- id: pudhumaipithan
+  number: 66
+  name_en: Pudhumaipithan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1906–1948
+  nationalised: false
+  pd_from: PD
+- id: mouni
+  number: 67
+  name_en: Mouni
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1907–1985
+  nationalised: false
+  pd_from: '2046'
+- id: sandilyan
+  number: 68
+  name_en: Sandilyan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1910–1987
+  nationalised: false
+  pd_from: '2048'
+- id: c-s-chellappa
+  number: 69
+  name_en: C.S. Chellappa
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1912–1998
+  nationalised: false
+  pd_from: '2059'
+- id: ka-na-su
+  number: 70
+  name_en: Ka.Na.Su
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1912–1988
+  nationalised: false
+  pd_from: '2049'
+- id: devan
+  number: 71
+  name_en: Devan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1913–1957
+  nationalised: false
+  pd_from: 2018 → PD
+- id: la-sa-ra
+  number: 72
+  name_en: La.Sa.Ra
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1916–2007
+  nationalised: false
+  pd_from: '2068'
+- id: vallikkannan
+  number: 73
+  name_en: Vallikkannan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1920–2006
+  nationalised: false
+  pd_from: '2067'
+- id: thi-janakiraman
+  number: 74
+  name_en: Thi. Janakiraman
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1921–1982
+  nationalised: false
+  pd_from: '2043'
+- id: akilan
+  number: 75
+  name_en: Akilan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1922–1988
+  nationalised: false
+  pd_from: '2049'
+- id: ki-rajanarayanan
+  number: 76
+  name_en: Ki. Rajanarayanan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1923–2021
+  nationalised: false
+  pd_from: '2082'
+- id: rajam-krishnan
+  number: 77
+  name_en: Rajam Krishnan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1925–2014
+  nationalised: false
+  pd_from: '2075'
+- id: tamilvanan
+  number: 78
+  name_en: Tamilvanan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1926–1977
+  nationalised: false
+  pd_from: '2038'
+- id: kovi-manisekaran
+  number: 79
+  name_en: Kovi. Manisekaran
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1927–2021
+  nationalised: false
+  pd_from: '2082'
+- id: ashokamitran
+  number: 80
+  name_en: Ashokamitran
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1931–2017
+  nationalised: false
+  pd_from: '2078'
+- id: sundara-ramaswamy
+  number: 81
+  name_en: Sundara Ramaswamy
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1931–2005
+  nationalised: false
+  pd_from: '2066'
+- id: na-parthasarathy
+  number: 82
+  name_en: Na. Parthasarathy
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1932–1987
+  nationalised: false
+  pd_from: '2048'
+- id: jayakanthan
+  number: 83
+  name_en: Jayakanthan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1934–2015
+  nationalised: false
+  pd_from: '2076'
+- id: sujatha
+  number: 84
+  name_en: Sujatha
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1935–2008
+  nationalised: false
+  pd_from: '2069'
+- id: aadhavan
+  number: 85
+  name_en: Aadhavan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1942–1987
+  nationalised: false
+  pd_from: '2048'
+- id: thoppil-mohamed-meeran
+  number: 86
+  name_en: Thoppil Mohamed Meeran
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1944–2019
+  nationalised: false
+  pd_from: '2080'
+- id: prapanchan
+  number: 87
+  name_en: Prapanchan
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1945–2018
+  nationalised: false
+  pd_from: '2079'
+- id: balakumaran
+  number: 88
+  name_en: Balakumaran
+  name_ta: ''
+  era: Modern fiction and prose
+  dates: 1946–2018
+  nationalised: false
+  pd_from: '2079'
+- id: kannadasan
+  number: 89
+  name_en: Kannadasan
+  name_ta: ''
+  era: Poets and film lyricists
+  dates: 1927–1981
+  nationalised: false
+  pd_from: '2042'
+- id: pattukkottai-kalyanasundaram
+  number: 90
+  name_en: Pattukkottai Kalyanasundaram
+  name_ta: ''
+  era: Poets and film lyricists
+  dates: 1930–1959
+  nationalised: false
+  pd_from: 2020 → PD
+- id: vaali
+  number: 91
+  name_en: Vaali
+  name_ta: ''
+  era: Poets and film lyricists
+  dates: 1931–2013
+  nationalised: false
+  pd_from: '2074'
+- id: kavikko-abdul-rahman
+  number: 92
+  name_en: Kavikko Abdul Rahman
+  name_ta: ''
+  era: Poets and film lyricists
+  dates: 1937–2017
+  nationalised: false
+  pd_from: '2078'
+- id: na-muthukumar
+  number: 93
+  name_en: Na. Muthukumar
+  name_ta: ''
+  era: Poets and film lyricists
+  dates: 1975–2016
+  nationalised: false
+  pd_from: '2077'
