@@ -46,7 +46,7 @@ def store(tmp_path):
 def test_first_create_takes_from_pool_not_kaggle(store):
     live = LiveKaggle(store)
     r = a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
-    assert not r.reused and r.retired is None and live.calls == []
+    assert not r.reused and r.retired == [] and live.calls == []
     assert r.assets["track"] == {"id": "calm-0", "prompt": "calm prompt", "seed": 1}
     assert store.get("entries/2026-12-20/music.wav") == b"RIFF-calm-0"
     assert pl.stock(pl.load_pool(store))["calm"] == 1
@@ -89,7 +89,7 @@ def test_edited_text_gets_fresh_assets(store):
     edited = Texts(TEXTS.quote, TEXTS.author_ta, TEXTS.translation + " ", TEXTS.meaning)
     r = a.resolve(store, "2026-12-20", edited, "sad", "#6B6B3A", live)
     assert not r.reused
-    assert r.retired == first.assets["track"]  # Publish records it as used
+    assert r.retired == [first.assets["track"]]  # Publish records it as used
     assert r.assets["track"]["id"] == "sad-2" and r.assets["colour_hex"] == "#6B6B3A"
     assert store.get("entries/2026-12-20/music.wav") == b"RIFF-sad-2"
 
@@ -98,7 +98,7 @@ def test_regenerate_fresh_never_reuses(store):
     live = LiveKaggle(store)
     first = a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
     r = a.resolve(store, "2026-12-20", TEXTS, "calm", "#C8963E", live, fresh=True)
-    assert not r.reused and r.retired == first.assets["track"]
+    assert not r.reused and r.retired == [first.assets["track"]]
     assert r.assets["track"]["id"] == "calm-1"
 
 
@@ -134,3 +134,66 @@ def test_text_key_is_byte_exact():
 def test_bad_date_rejected(store):
     with pytest.raises(Exception, match="bad entry date"):
         a.resolve(store, "../pool", TEXTS, "calm", "#B5653B", LiveKaggle(store))
+
+
+# ---------------------------------------------------------------- gate review fixes
+
+
+def test_owner_colour_change_on_retry_is_used(store):
+    live = LiveKaggle(store)
+    first = a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
+    r = a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live, owner_colour="#A86F5C")
+    assert r.reused and r.assets["colour_hex"] == "#A86F5C"
+    assert r.assets["track"] == first.assets["track"] and live.calls == []
+    assert a.load(store, "2026-12-20")["colour_hex"] == "#A86F5C"
+
+
+def test_failed_live_job_after_edit_keeps_the_retired_track(store):
+    live = LiveKaggle(store)
+    first = a.resolve(store, "2026-12-20", TEXTS, "proud", "#B5653B", live)  # live track
+
+    def broken(mood, date):
+        raise RuntimeError("Kaggle timed out")
+
+    edited = Texts(TEXTS.quote, TEXTS.author_ta, "edited", TEXTS.meaning)
+    with pytest.raises(RuntimeError):
+        a.resolve(store, "2026-12-20", edited, "proud", "#B5653B", broken)
+    r = a.resolve(store, "2026-12-20", edited, "proud", "#B5653B", live)
+    assert r.retired == [first.assets["track"]]
+
+
+def _boom(*args):
+    raise OSError("network down")
+
+
+def test_crash_right_after_the_move_never_loses_the_track(store, monkeypatch):
+    live = LiveKaggle(store)
+    monkeypatch.setattr(pl, "save_pool", _boom)
+    with pytest.raises(OSError):
+        a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
+    monkeypatch.undo()
+    assert exists(store, "entries/2026-12-20/music.wav")  # moved; pool listing not saved
+    r = a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
+    assert {"id": "calm-0", "prompt": "calm prompt", "seed": 1} in r.retired  # recorded as used
+    assert r.assets["track"]["id"] == "calm-1"
+
+
+def test_crash_before_the_move_does_not_retire_a_pool_track(store, monkeypatch):
+    live = LiveKaggle(store)
+    monkeypatch.setattr(store, "move", _boom)
+    with pytest.raises(OSError):
+        a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
+    monkeypatch.undo()
+    r = a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
+    assert r.retired == [] and r.assets["track"]["id"] == "calm-0"
+
+
+def test_edit_removes_the_old_short_and_upload_text(store):
+    live = LiveKaggle(store)
+    a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
+    store.put("entries/2026-12-20/short.mp4", b"old")
+    store.put("entries/2026-12-20/upload.txt", b"old")
+    edited = Texts(TEXTS.quote, TEXTS.author_ta, "edited", TEXTS.meaning)
+    a.resolve(store, "2026-12-20", edited, "calm", "#B5653B", live)
+    assert not exists(store, "entries/2026-12-20/short.mp4")
+    assert not exists(store, "entries/2026-12-20/upload.txt")

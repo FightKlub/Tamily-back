@@ -88,3 +88,24 @@ def test_render_uses_entry_background(styles):
 
     job, _ = job_from_config("2026-12-15", music=None, out=None, colour=None, layout=None)
     assert job.background_hex == "#B5653B"
+
+
+def test_blank_entry_background_uses_default(styles, tmp_path):
+    import shutil as sh
+
+    from tools.render import job_from_config
+    from tools.validate_config import DEFAULT_CONFIG
+
+    cfg = tmp_path / "config"
+    sh.copytree(DEFAULT_CONFIG, cfg)
+    month = cfg / "content" / "2026-12.yaml"
+    text = month.read_text("utf-8").replace('background: "terracotta"', 'background: " "')
+    month.write_text(text, encoding="utf-8")
+    job, _ = job_from_config("2026-12-15", None, None, None, None, config_dir=cfg)
+    assert job.background_hex == bg.resolve_colour(styles["defaults"]["colour"], styles)
+
+
+def test_no_colour_is_a_render_error():
+    with pytest.raises(RenderError):
+        bg.colour_source(None)
+    assert bg.main(["make", "--colour", "", "--out", "x.mp4"]) == 1

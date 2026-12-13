@@ -41,6 +41,7 @@ POOL = "pool"
 CLEANUP_DAYS = 7  # decisions.md 2026-12-11
 TIMEOUT_S = 120
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+KEY_CHARS = re.compile(r"[A-Za-z0-9_.\-]+")
 
 CONTENT_TYPES = {
     ".wav": "audio/wav",
@@ -68,13 +69,14 @@ class StorageError(Exception):
 class ObjectInfo:
     path: str
     size: int
-    created_at: datetime
+    created_at: datetime  # newest of created / updated (Supabase keeps created_at on upsert)
 
 
 def check_path(path: str) -> str:
     """Bucket paths are plain relative POSIX paths: no '..', no leading '/', no backslash."""
     parts = path.split("/")
-    if not path or path.startswith("/") or "\\" in path or any(p in ("", ".", "..") for p in parts):
+    bad_char = "\\" in path or ":" in path
+    if not path or path.startswith("/") or bad_char or any(p in ("", ".", "..") for p in parts):
         raise StorageError(f"bad storage path {path!r}")
     return path
 
@@ -207,6 +209,9 @@ def load_key(env: dict | None = None, key_file: Path = KEY_FILE) -> str:
             "no Supabase secret key: set the SUPABASE_SECRET_KEY secret (Actions) or save it to "
             "~/.tamily/supabase-secret (docs/secrets.md)"
         )
+    if not KEY_CHARS.fullmatch(key):  # a stray character would leak the key in an http error
+        raise StorageError("the Supabase secret key has unexpected characters: copy it again "
+                           "(docs/secrets.md)")  # fmt: skip
     return key
 
 
@@ -242,6 +247,9 @@ class SupabaseStorage:
             raw = e.read()
             raise StorageError(self._explain(method, route, e.code, raw),
                                _real_status(e.code, raw)) from None  # fmt: skip
+        except ValueError:  # e.g. a bad header value: its message would contain the key
+            raise StorageError(f"{method} {route}: request could not be built (check the key "
+                               "characters)") from None  # fmt: skip
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             reason = getattr(e, "reason", e)
             raise StorageError(
@@ -292,7 +300,8 @@ class SupabaseStorage:
                 out += self.list(path)
             else:
                 size = int((item.get("metadata") or {}).get("size") or 0)
-                out.append(ObjectInfo(path, size, _parse_time(item["created_at"])))
+                times = [_parse_time(item[k]) for k in ("created_at", "updated_at") if item.get(k)]
+                out.append(ObjectInfo(path, size, max(times)))
         return out
 
     def delete(self, paths: list[str]) -> None:

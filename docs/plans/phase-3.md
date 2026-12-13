@@ -1,6 +1,6 @@
 # Phase 3 — Asset store + background generator
 
-Status: **approved, in progress** (owner approved 2026-12-13)
+Status: **done — gate PASS 2026-12-14**
 
 ## Goal
 Save each entry's assets (music + colour) in the private Supabase bucket `shorts` so a retry of
@@ -159,4 +159,42 @@ entries/YYYY-MM-DD/short.mp4, upload.txt   (written by Publish, Phase 4/5)
 - Tests: Windows 153 passed (live included), WSL full suite exit 0; ruff clean; config OK.
 
 ## Gate result
-_(empty — filled in by `/phase-gate 3`)_
+**2026-12-14 — `/phase-gate 3`: PASS**
+
+Verifier (before review fixes): 7 of 8 checks passed. The one fail was a typed Tamil music-prompt
+string in `tests/test_run_job.py` (Phase 2); it now reads its Tamil from the content file. After
+the fixes:
+- ruff clean; `validate_config` OK.
+- Windows: 165 passed (the live bucket tests ran).
+- WSL: 209 passed, 7 skipped (the live tests; there is no key in WSL).
+- No Tamil literals in code. No secrets in git.
+
+| Brief test | Result |
+|---|---|
+| Retry of same entry reuses assets and skips Kaggle | pass (`test_retry_reuses_and_skips_kaggle`, `test_empty_mood_runs_live_kaggle`, live run on 2099-01-01) |
+| A different entry never gets another entry's assets | pass (`test_other_date_never_reused`, `test_copied_assets_json_of_another_date_is_not_reused`, `test_edited_text_gets_fresh_assets`) |
+| Every background a single owner-list colour (frame sampling) with visible breathing | pass (all 8 colours + gradient / second colour / other colour / no breathing negatives; `test_render_background_passes_the_checker`) |
+| Mood pool in the bucket: add/take/remove; taken track gone, never offered again | pass (pool tests; real bucket 2/2 per mood, 12 WAVs) |
+| Delete + 7-day cleanup | pass (cleanup and delete tests; live dry-run: 0 to delete) |
+
+Reviewer: nothing blocking and no hard-rule issues. Its should-fix items are all fixed, with tests:
+1. Cleanup now uses the newer of Supabase `created_at` / `updated_at`. Upsert keeps
+   `created_at`, so a re-made Short would otherwise have been deleted early.
+2. An owner-set colour now wins on a retry (`owner_colour`).
+3. and 4. `assets.json` now records old tracks (`retired`) before anything is deleted, and the
+   track being taken (`taking`) before its move. So a failed live job, or a crash right after the
+   move, never loses a used track. The new test for 4 caught a real bug in the first version,
+   which judged by the pool listing; it now judges by where the WAV is.
+5. A blank or `" "` background now falls back to the default. A missing colour gives a
+   RenderError, not a TypeError.
+6. Key characters are checked in `load_key`, and header errors never print the key.
+
+Nits fixed:
+- 7: editing the text also removes the old `short.mp4` and `upload.txt`.
+- 8: `:` is rejected in paths.
+- 10: sampling is finer (10 px cells).
+
+Nit 9 is left for Phase 4: a taken-but-unpublished track is outside `used_pairs` until Publish
+writes history. A random seed up to 2^31 makes a repeat negligible, and Phase 4 Publish records
+the `retired` tracks too.
+

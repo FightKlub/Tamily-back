@@ -153,8 +153,8 @@ def job_from_config(date: str, music: Path, out: Path, colour: str | None, layou
     author = next((a for a in authors if a["id"] == entry["author_id"]), None)
     if author is None:
         raise RenderError("text", f"author '{entry['author_id']}' not in authors.yaml")
-    hexc = resolve_colour(colour or entry.get("background") or styles["defaults"]["colour"],
-                          styles)  # fmt: skip
+    pick = (colour or "").strip() or (entry.get("background") or "").strip()
+    hexc = resolve_colour(pick or styles["defaults"]["colour"], styles)
     texts = Texts(entry["quote"], author["name_ta"], entry["translation_en"], entry["meaning"])
     lay = layout or entry.get("layout") or styles["defaults"]["layout"]
     return RenderJob(texts, lay, hexc, music, out), styles

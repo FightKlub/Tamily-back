@@ -47,6 +47,7 @@ class FakeSupabase:
         self.files: dict[str, tuple[bytes, str, datetime]] = {}
         self.calls: list[urllib.request.Request] = []
         self.fail: tuple[int, dict] | None = None
+        self.updated: dict[str, datetime] = {}
 
     def _err(self, code: int, msg: str):
         """Like the real API: a missing object is HTTP 400 with statusCode "404" in the body."""
@@ -77,6 +78,7 @@ class FakeSupabase:
                     names.setdefault(head, {"name": head, "id": None, "metadata": None})
                 else:
                     names[head] = {"name": head, "id": "i", "created_at": t.isoformat(),
+                                   "updated_at": self.updated.get(path, t).isoformat(),
                                    "metadata": {"size": len(data)}}  # fmt: skip
             items = list(names.values())[q["offset"] : q["offset"] + q["limit"]]
             return _Resp(json.dumps(items).encode())
@@ -205,7 +207,7 @@ def test_sign_gives_url(store):
 # ---------------------------------------------------------------- safety
 
 
-@pytest.mark.parametrize("bad", ["", "/abs", "a/../b", "a//b", "a\\b", "./a", "a/"])
+@pytest.mark.parametrize("bad", ["", "/abs", "a/../b", "a//b", "a\\b", "./a", "a/", "C:x"])
 def test_bad_paths_rejected(tmp_path, bad):
     with pytest.raises(StorageError):
         LocalStorage(tmp_path).put(bad, b"x")
@@ -311,3 +313,23 @@ def test_cli_cleanup_dry_run(tmp_path, capsys):
     assert st.main(["--local", str(root), "cleanup", "--dry-run"]) == 0
     assert "would delete 1 file(s)" in capsys.readouterr().out
     assert (root / "entries/2020-01-01/music.wav").exists()
+
+
+def test_list_uses_updated_at_when_newer():
+    """Supabase keeps created_at on upsert: a re-made short.mp4 must count as new for cleanup."""
+    fake = FakeSupabase()
+    s = SupabaseStorage(FAKE_KEY, opener=fake)
+    s.put("entries/2026-12-01/short.mp4", b"x")
+    data, ctype, _ = fake.files["entries/2026-12-01/short.mp4"]
+    fake.files["entries/2026-12-01/short.mp4"] = (data, ctype, datetime(2026, 12, 1, tzinfo=UTC))
+    fake.updated["entries/2026-12-01/short.mp4"] = datetime(2026, 12, 9, tzinfo=UTC)
+    [o] = s.list("entries")
+    assert o.created_at == datetime(2026, 12, 9, tzinfo=UTC)
+    assert st.cleanup(s, 7, now=datetime(2026, 12, 10, tzinfo=UTC)) == []
+
+
+@pytest.mark.parametrize("bad", ["sb_secret_abc\x00def", "sb_secret_abc def", "sb_secret_é"])
+def test_key_with_bad_characters_is_refused_without_echo(tmp_path, bad):
+    with pytest.raises(StorageError) as e:
+        st.load_key({"SUPABASE_SECRET_KEY": bad}, tmp_path / "none")
+    assert bad not in str(e.value) and "unexpected characters" in str(e.value)

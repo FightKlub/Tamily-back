@@ -43,7 +43,7 @@ SAME_SHIFT_MAX = 6.0  # R, G, B must move together (brightness, not hue)
 # dark, breathing adds ~2; the closest list pair (terracotta/clay) differs by 13-33 per channel
 MEAN_COLOUR_MAX = 10.0
 BREATH_MIN_SWING = 8.0  # brightness swing peak-to-peak across the clip
-SAMPLE = (54, 96)  # frames are averaged down to this size (area filter) before measuring
+SAMPLE = (108, 192)  # frames averaged to this size (10x10 px cells) before measuring
 EDGE_STRIPS = ((0, 140), (1720, 200))  # (y, height): above and below the text block
 
 
@@ -65,8 +65,8 @@ def resolve_colour(value: str | None, styles: dict) -> str | None:
     )
 
 
-def hex_rgb(hexc: str) -> tuple[int, int, int]:
-    if not HEX.fullmatch(hexc):
+def hex_rgb(hexc: str | None) -> tuple[int, int, int]:
+    if not isinstance(hexc, str) or not HEX.fullmatch(hexc):
         raise RenderError("background", f"'{hexc}' is not a #RRGGBB colour")
     h = hexc.lstrip("#")
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
@@ -134,7 +134,7 @@ def _frames(video: Path, region: str, start: float, end: float, fps: float) -> l
     decode = f"fps={fps},scale={sw}:{sh}:flags=area:in_color_matrix=bt709:in_range=tv,format=rgb24"
     if region == "edges":
         (y1, h1), (y2, h2) = EDGE_STRIPS
-        sh = 24
+        sh = 34
         vf = (f"split=2[a][b];[a]crop={W}:{h1}:0:{y1}[t];[b]crop={W}:{h2}:0:{y2}[u];"
               f"[t][u]vstack,fps={fps},scale={sw}:{sh}:flags=area:in_color_matrix=bt709:"
               "in_range=tv,format=rgb24")  # fmt: skip
@@ -212,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
     styles = load_styles()
     try:
         hexc = resolve_colour(a.colour, styles)
+        if hexc is None:
+            raise RenderError("background", "no colour given")
         if a.cmd == "make":
             print(make_background(hexc, a.out, styles))
             return 0

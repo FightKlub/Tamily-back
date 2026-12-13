@@ -12,6 +12,7 @@ from kaggle.manifest import MusicJobError
 from kaggle.music.main import new_manifest
 from kaggle.run_job import MusicJob, Result, kernel_state
 from kaggle.settings import KaggleSettings
+from tools.validate_config import DEFAULT_CONFIG, load_yaml_text
 
 S = KaggleSettings(username="tamilyowner", timeout_min=30, poll_s=30)
 
@@ -86,7 +87,10 @@ def test_success_path(tmp_path):
 
 def test_job_is_embedded_in_the_pushed_kernel(tmp_path):
     fake = FakeKaggle(["complete"], manifest=ok_manifest("run-1"))
-    job = make_job("run-1", "மெல்லிய வீணை, slow veena, no vocals", seed=7)
+    # non-ASCII must survive embedding: Tamil copied from the owner's content file, not typed
+    entries = load_yaml_text((DEFAULT_CONFIG / "content" / "2026-12.yaml").read_text("utf-8"))
+    tamil = next(e for e in entries if e["date"] == "2026-12-15")["quote"].split(" ")[0]
+    job = make_job("run-1", f"{tamil}, slow veena, no vocals", seed=7)
     _runner(fake).run(job, tmp_path)
     assert not any(c[0] == "datasets" for c in fake.calls)  # no job dataset any more
     src = (tmp_path / "kernel" / "tamily_music.py").read_text("utf-8")

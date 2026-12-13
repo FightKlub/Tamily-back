@@ -58,36 +58,71 @@ def reusable(store: Storage, date: str, key: str) -> dict | None:
 class Resolved:
     assets: dict
     reused: bool  # True: retry of the same entry, Kaggle and the pool were not touched
-    retired: dict | None  # an older track of this date that must be recorded as used
+    retired: list[dict]  # older tracks of this date: Publish records them as used (by id, once)
+
+
+TRACK_KEYS = ("id", "prompt", "seed")
+LATER_OUTPUTS = ("short.mp4", "upload.txt")  # made from the old text: gone with its music
+
+
+def _track(t: dict) -> dict:
+    return {k: t[k] for k in TRACK_KEYS}
+
+
+def _retired(store: Storage, old: dict) -> list[dict]:
+    """Every track this date ever held. A track being taken when a run died counts only if its
+    WAV left the pool folder (else it is still on offer and was never used)."""
+    out = list(old.get("retired", []))
+    taking = old.get("taking")
+    if taking and exists(store, taking["pool_path"]):
+        taking = None  # the move never happened
+    for t in (old.get("track"), taking):
+        if t and t["id"] not in {r["id"] for r in out}:
+            out.append(_track(t))
+    return out
 
 
 def resolve(store: Storage, date: str, texts: Texts, mood: str, colour_hex: str,
-            live: LiveJob, fresh: bool = False) -> Resolved:  # fmt: skip
+            live: LiveJob, fresh: bool = False,
+            owner_colour: str | None = None) -> Resolved:  # fmt: skip
     """Music + colour for one entry: its own saved assets (retry, text unchanged), else an
     unused pool track of `mood`, else a live Kaggle job. `fresh` (Regenerate fresh) never
-    reuses."""
+    reuses. `owner_colour` (the entry's own background) always wins over a saved colour.
+
+    Failure safety: assets.json records the old tracks (`retired`) BEFORE anything is deleted,
+    and a pool track (`taking`) BEFORE it is moved, so no failed step loses a used track."""
     key = text_key(texts)
     if not fresh and (saved := reusable(store, date, key)):
-        return Resolved(saved, True, None)
+        if owner_colour and saved.get("colour_hex") != owner_colour:
+            saved = {**saved, "colour_hex": owner_colour}
+            put_json(store, assets_path(date), saved)
+        return Resolved(saved, True, list(saved.get("retired", [])))
 
-    old = load(store, date)
-    retired = old.get("track") if old else None
-    stale = [p for p in (music_path(date), assets_path(date)) if exists(store, p)]
+    old = load(store, date) or {}
+    base = {
+        "date": date,
+        "text_key": None,  # not reusable until a new track is in place
+        "mood": mood,
+        "colour_hex": owner_colour or colour_hex,
+        "retired": _retired(store, old),
+    }
+    put_json(store, assets_path(date), base)
+    stale = [f"{entry_prefix(date)}/{n}" for n in ("music.wav", *LATER_OUTPUTS)]
+    stale = [p for p in stale if exists(store, p)]
     if stale:
-        store.delete(stale)  # old music of this date: recorded as used via `retired`
+        store.delete(stale)
 
-    track = take_for_entry(store, mood, date)
+    def record_taking(t: dict) -> None:
+        put_json(
+            store, assets_path(date), {**base, "taking": {**_track(t), "pool_path": t["path"]}}
+        )
+
+    track = take_for_entry(store, mood, date, before_move=record_taking)
     if track is None:
         track = live(mood, date)
         if not exists(store, music_path(date)):
             raise RuntimeError(f"live music job left no {music_path(date)}")
-    assets = {
-        "date": date,
-        "text_key": key,
-        "mood": mood,
-        "colour_hex": colour_hex,
-        "track": {k: track[k] for k in ("id", "prompt", "seed")},
-        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
-    }
+    assets = {**base, "text_key": key, "track": _track(track),
+              "created_at": datetime.now(UTC).isoformat(timespec="seconds")}  # fmt: skip
     put_json(store, assets_path(date), assets)
-    return Resolved(assets, False, retired)
+    return Resolved(assets, False, assets["retired"])

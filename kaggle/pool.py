@@ -29,6 +29,7 @@ import secrets
 import sys
 import time
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 from kaggle.jobs import make_batch
@@ -134,14 +135,18 @@ def take(pool: dict, mood: str) -> dict | None:
     return None
 
 
-def take_for_entry(store: Storage, mood: str, date: str) -> dict | None:
+def take_for_entry(store: Storage, mood: str, date: str,
+                   before_move: Callable[[dict], None] | None = None) -> dict | None:  # fmt: skip
     """Take the oldest ready track of `mood` for one entry: its WAV is MOVED to
     `entries/<date>/music.wav` and it leaves music_pool.json, so it is never offered again.
     None if the mood is empty (caller starts a live Kaggle job). A listed track whose WAV is
-    missing is dropped and the next one is tried."""
+    missing is dropped and the next one is tried. `before_move(track)` runs just before the move,
+    so the caller can record the track first (a crash after the move never loses it)."""
     pool = load_pool(store)
     dst = f"{entry_prefix(date)}/music.wav"
     while (t := take(pool, mood)) is not None:
+        if before_move:
+            before_move(t)
         try:
             store.move(t["path"], dst)
         except StorageError as e:
