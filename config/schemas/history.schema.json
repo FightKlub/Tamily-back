@@ -39,6 +39,12 @@
           "published",
           "discarded"
         ]
+      },
+      "flagged": {
+        "type": "boolean"
+      },
+      "mood": {
+        "type": "string"
       }
     }
   }

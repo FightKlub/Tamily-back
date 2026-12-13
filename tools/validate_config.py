@@ -117,6 +117,7 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
     errors = load("errors.yaml", _load_yaml)
     history = load("history.json", _load_json)
     kaggle = load("kaggle.yaml", _load_yaml)
+    agent = load("agent.yaml", _load_yaml)
 
     for data, name, schema in [
         (styles, "styles.yaml", "styles"),
@@ -124,6 +125,7 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
         (errors, "errors.yaml", "errors"),
         (history, "history.json", "history"),
         (kaggle, "kaggle.yaml", "kaggle"),
+        (agent, "agent.yaml", "agent"),
     ]:
         if data is not None:
             problems += _schema_problems(data, schemas / f"{schema}.schema.json", name)
@@ -168,7 +170,10 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
     # content entries
     seen_quotes: dict[str, str] = {}
     seen_dates: dict[str, str] = {}
-    history_quotes = {quote_key(h["quote"]) for h in history}
+    history_quotes: dict[str, set[str]] = {}  # published quotes -> their dates
+    for h in history:
+        if h.get("status", "published") == "published":
+            history_quotes.setdefault(quote_key(h["quote"]), set()).add(str(h.get("date")))
     for label, entries in content.items():
         month = _MONTH_FILE.match(label.removeprefix("content/"))
         if month is None:
@@ -189,7 +194,7 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
             if key in seen_quotes:
                 problems.append(f"{where}: quote already used in {seen_quotes[key]}")
             seen_quotes[key] = where
-            if key in history_quotes:
+            if history_quotes.get(key, set()) - {str(e["date"])}:  # same day = the Short itself
                 problems.append(f"{where}: quote already made (history.json)")
             author = by_id.get(e["author_id"])
             if author is None:

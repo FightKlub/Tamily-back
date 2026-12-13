@@ -72,6 +72,9 @@ the website (FightKlub/Tamily-Front), presses Create, downloads the MP4 + upload
 - Storage (bucket `shorts`): `python -m tools.storage list|delete --date D|cleanup [--dry-run]`,
   `python -m kaggle.pool status|refill|take|remove` (`--local DIR` = a folder instead). Local key
   file `~/.tamily/supabase-secret` (never read it). Real-bucket tests: `TAMILY_LIVE=1 uv run pytest`.
+- Agent: `python -m agent.run --date D [--mode create|rerender|fresh] [--local DIR] [--fake-llm]
+  [--simulate ...]` in WSL with `TAMILY_KEY_DIR=/mnt/c/Users/jerom/.tamily` (reads gemini-key +
+  supabase-secret). Events: `runs/<run>/events.jsonl`. Gemini model: `config/agent.yaml`.
 - Not installed yet: ffmpeg (Windows), tesseract, gh, supabase CLI (decisions.md §4).
 - Fill in exact commands as they become real. Keep this file < 200 lines.
 

@@ -178,3 +178,15 @@ def test_background_name_or_hex_accepted(cfg, value):
 def test_background_free_text_rejected(cfg, value):
     _edit_yaml(cfg / "content" / "2026-12.yaml", lambda d: d[0].update(background=value))
     _assert_problem(cfg, "must be a colour name from styles.yaml or an exact #RRGGBB")
+
+
+def test_own_published_short_and_discarded_rows_are_not_repeats(cfg):
+    """After the 2026-12-15 Short is published, its own entry is still valid; a discarded
+    (never posted) row never blocks a quote."""
+    q = _brief_quote()
+    rows = [{"date": "2026-12-15", "quote": q, "background": "#B5653B", "music": "m",
+             "layout": "centered_serif", "status": "published"},
+            {"date": "2099-01-01", "quote": q, "background": "", "music": "m", "layout": "",
+             "status": "discarded"}]  # fmt: skip
+    (cfg / "history.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+    assert not [p for p in validate(cfg) if "already made" in p]

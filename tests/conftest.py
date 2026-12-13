@@ -104,3 +104,70 @@ def renders(tmp_path_factory, styles, sample_texts, test_tone) -> dict[str, obje
         job = RenderJob(sample_texts, name, COLOURS[name], test_tone, out_dir / f"{name}.mp4")
         results[name] = render(job, styles, workdir=out_dir)
     return results
+
+
+# ---------------------------------------------------------------- agent (Phase 4)
+
+AGENT_DATE = "2026-12-15"
+
+
+@pytest.fixture
+def agent_cfg(tmp_path) -> Path:
+    """A copy of config/ with the 2026-12-15 entry approved. Placeholders for the still-empty
+    owner fields are COPIES of the existing quote (no model writes Tamil) + a marked English
+    test sentence."""
+    import yaml
+
+    dst = tmp_path / "config"
+    shutil.copytree(DEFAULT_CONFIG, dst)
+    month = dst / "content" / "2026-12.yaml"
+    entries = load_yaml_text(month.read_text("utf-8"))
+    e = next(x for x in entries if x["date"] == AGENT_DATE)
+    e["meaning"] = e["meaning"] or e["quote"]
+    e["translation_en"] = e["translation_en"] or PLACEHOLDER_EN
+    e["approved"] = True
+    month.write_text(yaml.safe_dump(entries, allow_unicode=True, sort_keys=False), "utf-8")
+    authors_p = dst / "authors.yaml"
+    authors = load_yaml_text(authors_p.read_text("utf-8"))
+    a = next(x for x in authors if x["id"] == e["author_id"])
+    a["name_ta"] = a["name_ta"] or e["quote"].split(" ")[0]
+    authors_p.write_text(yaml.safe_dump(authors, allow_unicode=True, sort_keys=False), "utf-8")
+    (dst / "history.json").write_text("[]\n", "utf-8")  # tests set their own history
+    return dst
+
+
+def set_entry(cfg: Path, **fields) -> None:
+    import yaml
+
+    month = cfg / "content" / "2026-12.yaml"
+    entries = load_yaml_text(month.read_text("utf-8"))
+    next(x for x in entries if x["date"] == AGENT_DATE).update(fields)
+    month.write_text(yaml.safe_dump(entries, allow_unicode=True, sort_keys=False), "utf-8")
+
+
+def set_history(cfg: Path, rows: list[dict]) -> None:
+    import json
+
+    (cfg / "history.json").write_text(json.dumps(rows, ensure_ascii=False), "utf-8")
+
+
+def assert_text_lock(state: dict, cfg: Path) -> None:
+    """Brief Phase 4: "quote in output identical to input in every test" - plan, upload.txt and
+    history.json hold the approved texts byte-for-byte."""
+    import json
+
+    e = state["entry"]
+    src = {"quote": e["quote"], "author_ta": e["author_ta"], "translation": e["translation"],
+           "meaning": e["meaning"]}  # fmt: skip
+    if state.get("plan"):
+        for k, v in src.items():
+            assert state["plan"][k].encode() == v.encode(), k
+    if state.get("upload_text"):
+        lines = state["upload_text"].split("\n")
+        for k in ("quote", "translation", "meaning"):
+            assert src[k] in lines, k
+        assert "— " + src["author_ta"] in lines
+    if state.get("published"):
+        rows = json.loads((cfg / "history.json").read_text("utf-8"))
+        assert any(r["quote"].encode() == src["quote"].encode() and r["status"] == "published"
+                   for r in rows)  # fmt: skip

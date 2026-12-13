@@ -16,6 +16,7 @@ uses each secret; this table is updated then.)
 | `STATUS_INGEST_TOKEN` | Kaggle notebook → status events | Kaggle notebook editor → **Add-ons → Secrets → Add secret** (label `STATUS_INGEST_TOKEN`, tick it for this notebook) + same value in Supabase Edge Function secrets | 6 |
 | Supabase publishable/anon key | website (browser) | **Public by design**, not a secret. Goes in Tamily-Front build config | 7 |
 | Supabase secret key (local copy) | Owner's PC only: Phase 3+ real-bucket tests (`TAMILY_LIVE=1`), `python -m kaggle.pool`, `python -m tools.storage` | Copy the key from Supabase → **Project Settings → API Keys → Secret keys**, then in PowerShell: `New-Item -ItemType Directory -Force "$HOME\.tamily" \| Out-Null; (Get-Clipboard -Raw).Trim() \| Set-Content -NoNewline -Encoding ascii "$HOME\.tamily\supabase-secret"`. Claude never opens this file. | 3 |
+| Gemini API key (local copy) | Owner's PC only: Phase 4+ real runs (`python -m agent.run`) and `TAMILY_LIVE=1` tests | aistudio.google.com → **Get API key** (free, no card), copy it, then in PowerShell: `(Get-Clipboard -Raw).Trim() \| Set-Content -NoNewline -Encoding ascii "$HOME\.tamily\gemini-key"`. Claude never opens this file. | 4 |
 | GitHub token for Claude's MCP | Claude Code only | Typed into a `Read-Host` prompt in the `claude mcp add` command; stored in your `~/.claude.json` | setup |
 
 Edge Functions get `SUPABASE_URL` and the service key automatically; don't add those there.

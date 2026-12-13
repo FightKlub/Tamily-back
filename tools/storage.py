@@ -202,6 +202,8 @@ def load_key(env: dict | None = None, key_file: Path = KEY_FILE) -> str:
     """SUPABASE_SECRET_KEY (Actions) else ~/.tamily/supabase-secret (owner's PC)."""
     env = os.environ if env is None else env
     key = (env.get("SUPABASE_SECRET_KEY") or "").strip()
+    if env.get("TAMILY_KEY_DIR") and key_file == KEY_FILE:  # WSL reading the Windows key folder
+        key_file = Path(env["TAMILY_KEY_DIR"]) / KEY_FILE.name
     if not key and key_file.is_file():
         key = key_file.read_text(encoding="utf-8").strip()
     if not key:

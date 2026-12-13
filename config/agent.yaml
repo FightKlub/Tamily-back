@@ -1,0 +1,13 @@
+# LangGraph agent settings (brief §6). NOT secrets: the Gemini key comes from the
+# GEMINI_API_KEY environment variable (Actions) or ~/.tamily/gemini-key (owner's PC).
+gemini_model: gemini-3.5-flash-lite   # picked by the live test in Phase 4 slice 1
+gemini_fallback_models:               # tried in order if the model above is unavailable
+  - gemini-3.6-flash
+  - gemini-3.1-flash-lite
+recent_colours: 4      # owner 2026-12-14: Director never picks a colour of the previous 4 Shorts
+max_retries: 2         # brief §6.2: Critic fail -> at most 2 retries, then human review (flagged)
+llm_attempts: 2        # a failing Gemini call is tried twice, then the fallback is used
+template_hashtags:     # owner 2026-12-14: used in the fallback upload.txt (and always included)
+  - "#Tamil"
+  - "#TamilQuotes"
+  - "#Shorts"

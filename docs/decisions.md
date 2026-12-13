@@ -28,7 +28,7 @@ here with a date. Never decide silently.
       similarity threshold (byte-exact lock is enforced on the plan, not on OCR).
 - [x] **Music length** (→ §5: confirmed). 18 s → 0.9× slow-down → ~20 s → trim to 15 s. Confirm.
 - [x] **ACE-Step 1.5 on a T4** (→ §5; timing measured in the first real run): fits? how long? (research in Phase 2)
-- [ ] Which Gemini model + current free-tier limits.
+- [x] Which Gemini model + current free-tier limits (→ §5 2026-12-14: model in config/agent.yaml, picked by live test).
 - [x] **Kaggle token format** (→ §5: new single API token): new single API token (`KAGGLE_API_TOKEN`) vs legacy
       username + key. Check in Phase 0 against the owner's token type.
 - [ ] **Kaggle → status events:** don't put the Supabase secret key in Kaggle. Proposal: a small
@@ -161,3 +161,14 @@ here with a date. Never decide silently.
 - 2026-12-13 — **Storage cleanup runs in GitHub Actions** (nightly, with the pool refill), through
   the Storage API: deleting `storage.objects` rows in SQL leaves orphan files (Supabase docs), and
   a paused free project would stop an in-database schedule anyway.
+- 2026-12-14 — **Owner decided (Phase 4):** (1) an entry's `music` text is a **hint for the
+  Director's mood pick**; the Short still uses a ready pool track of that mood (Create stays
+  instant). (2) When the Director picks the colour (entry `background` empty) it **never picks a
+  colour used by any of the previous 4 Shorts**. (3) If Gemini fails twice in Upload text,
+  `upload.txt` is built from a **fixed template** (quote, author, translation, meaning, set
+  hashtags) and the stage shows **fallback**. (4) The Gemini key for real tests on the owner's PC
+  lives in **`~/.tamily/gemini-key`** (never read by Claude, never in the repo).
+- 2026-12-14 — **Gemini model** (closes §3 open item): free-tier Flash models exist (docs list
+  e.g. `gemini-3.5-flash-lite`, `gemini-3.6-flash`); exact free limits were not on the docs page,
+  so the model name lives in `config/agent.yaml` and is chosen by a live test in Phase 4. Free-tier
+  prompts may be used by Google to improve products (only public quotes + our texts are sent).

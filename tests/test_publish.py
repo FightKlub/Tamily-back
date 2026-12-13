@@ -1,0 +1,121 @@
+"""Upload text + Publish (Phase 4 slice 5): locked texts byte-identical in upload.txt; title
+<= 100; Gemini failure -> template (fallback); history rows."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from agent import publish as pub
+from agent.llm import FakeLLM, LLMError
+from agent.plan import build_plan, load_entry
+from agent.state import Plan, load_agent_settings
+from tests.conftest import AGENT_DATE
+from tools.storage import LocalStorage
+from tools.validate_config import load_yaml_text
+
+GOOD = {"title_ta": "T", "title_en": "Kinship", "line_ta": "L", "line_en": "About kinship.",
+        "hashtags": ["#Wisdom"]}  # fmt: skip
+
+
+@pytest.fixture
+def plan(agent_cfg):
+    styles = load_yaml_text((agent_cfg / "styles.yaml").read_text("utf-8"))
+    entry = load_entry(AGENT_DATE, agent_cfg)
+    return Plan(**build_plan(entry, styles, "calm", "", "")), entry
+
+
+def test_locked_texts_inserted_byte_for_byte(plan):
+    p, entry = plan
+    text, fell_back, _ = pub.upload_text(p, entry.author_en, FakeLLM({"upload_text": GOOD}),
+                                         load_agent_settings())  # fmt: skip
+    lines = text.split("\n")
+    assert not fell_back
+    for value in (entry.quote, entry.translation, entry.meaning, "— " + entry.author_ta):
+        assert value in lines
+    assert lines[1] == "T | Kinship"
+    assert "#Tamil #TamilQuotes #Shorts #Wisdom" in lines
+
+
+def test_title_over_100_is_retried_then_template(plan):
+    p, entry = plan
+    long = {**GOOD, "title_en": "x" * 120}
+    llm = FakeLLM({"upload_text": [long, long]})
+    text, fell_back, problems = pub.upload_text(p, entry.author_en, llm, load_agent_settings())
+    assert fell_back and any("longer than 100" in x for x in problems)
+    assert len(text.split("\n")[1]) <= 100
+
+
+def test_long_title_once_then_good(plan):
+    p, entry = plan
+    llm = FakeLLM({"upload_text": [{**GOOD, "title_en": "x" * 120}, GOOD]})
+    _, fell_back, _ = pub.upload_text(p, entry.author_en, llm, load_agent_settings())
+    assert not fell_back
+
+
+@pytest.mark.parametrize("bad", [{**GOOD, "hashtags": ["no hash"]},
+                                 {**GOOD, "line_en": "Follow Tamily!"},
+                                 {**GOOD, "title_ta": " "}])  # fmt: skip
+def test_bad_answers_rejected(bad):
+    assert pub.check_upload(bad)
+
+
+def test_gemini_down_gives_template(plan):
+    p, entry = plan
+    llm = FakeLLM({"upload_text": LLMError("HTTP 429", 429)})
+    text, fell_back, _ = pub.upload_text(p, entry.author_en, llm, load_agent_settings())
+    assert fell_back
+    lines = text.split("\n")
+    assert entry.quote in lines and entry.meaning in lines and entry.translation in lines
+    assert lines[-2] == "#Tamil #TamilQuotes #Shorts"
+    assert len(lines[1]) <= 100 and "Tamil wisdom" in lines[1]
+
+
+def test_publish_puts_files(plan, tmp_path):
+    p, _ = plan
+    store = LocalStorage(tmp_path / "b")
+    video = tmp_path / "short.mp4"
+    video.write_bytes(b"mp4")
+    files = pub.publish(store, p, video, "TITLE\nx\n", tmp_path)
+    assert files == [f"entries/{AGENT_DATE}/short.mp4", f"entries/{AGENT_DATE}/upload.txt"]
+    assert store.get(files[1]).decode("utf-8") == "TITLE\nx\n"
+
+
+def test_history_rows_and_replacement(plan, agent_cfg):
+    p, _ = plan
+    t1 = {"id": "calm-1", "prompt": "calm prompt", "seed": 5}
+    t0 = {"id": "calm-0", "prompt": "calm prompt", "seed": 4}
+    pub.append_history(pub.history_rows(p, t1, [t0], False), agent_cfg)
+    hist = json.loads((agent_cfg / "history.json").read_text("utf-8"))
+    assert [(h["music_track"], h["status"]) for h in hist] == [("calm-1", "published"),
+                                                               ("calm-0", "discarded")]  # fmt: skip
+    assert hist[0]["quote"].encode() == p.quote.encode() and hist[0]["music_seed"] == 5
+    # Regenerate fresh: new track replaces; the old published one becomes discarded, once
+    t2 = {"id": "calm-2", "prompt": "calm prompt", "seed": 6}
+    pub.append_history(pub.history_rows(p, t2, [t0, t1], True), agent_cfg)
+    hist = json.loads((agent_cfg / "history.json").read_text("utf-8"))
+    assert sorted((h["music_track"], h["status"]) for h in hist) == [
+        ("calm-0", "discarded"),
+        ("calm-1", "discarded"),
+        ("calm-2", "published"),
+    ]
+    assert sum(h["status"] == "published" for h in hist) == 1
+
+
+def test_gemini_retyping_the_quote_is_rejected(plan):
+    """Seen in the first real run: Gemini put the quote itself in title_ta."""
+    p, entry = plan
+    copy = {**GOOD, "title_ta": entry.quote}
+    near = {**GOOD, "line_ta": entry.quote.replace(" ", "", 1)}
+    assert any("title_ta repeats the quote" in x for x in pub.check_upload(copy, p))
+    assert any("line_ta repeats the quote" in x for x in pub.check_upload(near, p))
+    assert pub.check_upload(GOOD, p) == []
+    text, fell_back, problems = pub.upload_text(
+        p, entry.author_en, FakeLLM({"upload_text": [copy, GOOD]}), load_agent_settings()
+    )
+    assert not fell_back and text.split("\n")[1] == "T | Kinship"
+    _, fell_back, _ = pub.upload_text(
+        p, entry.author_en, FakeLLM({"upload_text": [copy, copy]}), load_agent_settings()
+    )
+    assert fell_back

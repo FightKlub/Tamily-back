@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "agent.yaml",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["gemini_model", "recent_colours", "max_retries", "llm_attempts", "template_hashtags"],
+  "properties": {
+    "gemini_model": {"type": "string", "pattern": "^[a-z0-9.-]+$"},
+    "gemini_fallback_models": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9.-]+$"}},
+    "recent_colours": {"type": "integer", "minimum": 0, "maximum": 7},
+    "max_retries": {"type": "integer", "minimum": 0, "maximum": 5},
+    "llm_attempts": {"type": "integer", "minimum": 1, "maximum": 5},
+    "template_hashtags": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^#\\S+$"}}
+  }
+}
