@@ -116,6 +116,37 @@ here with a date. Never decide silently.
 - 2026-12-12 — **Model weights** cached once on Kaggle (a one-time "weights" notebook whose output
   is attached to the music notebook as a source), not downloaded every run.
 - 2026-12-12 — Owner's Kaggle account is phone-verified (needed for GPU). Username: pending.
-- 2026-12-12 — Per-run data reaches the notebook through a private Kaggle dataset (`job.json`),
-  not Kaggle Secrets (secrets may not bind to CLI-pushed notebooks).
+~~- 2026-12-12 — Per-run data reaches the notebook through a private Kaggle dataset (`job.json`),
+  not Kaggle Secrets (secrets may not bind to CLI-pushed notebooks).~~ Replaced:
+- 2026-12-12 — **Owner approved:** the job (prompt, seed, durations — nothing secret) is written into
+  the music notebook's code at push time (`EMBEDDED_JOB`, exact JSON text), not uploaded as a private
+  dataset. Reason: tested on Kaggle — any GPU run with the private `tamily-job` dataset attached
+  stayed QUEUED indefinitely, while the same run without it started in ~20 s. Changes brief §7.1
+  ("upload job.json as new dataset version"). Also removes the dataset upload + wait per run.
+  **Update 15:50 UTC:** later an input-free GPU test queued too, so the dataset was probably not
+  the (only) cause; Kaggle's T4 queue itself can be busy. The change is kept (simpler, faster).
 
+- 2026-12-12 — **Owner decided: option A — music is generated ahead of time on Kaggle**, in the
+  background, so Create never waits for Kaggle's GPU queue. Reason: real tests showed ~4 min per
+  track when a T4 is free, but 30–60+ min queue waits at other times (report:
+  `docs/reports/2026-12-12-kaggle-music-wait.html`). Each pre-made track is still used once only
+  (hard rule 8). **Rejected:** Hugging Face public Space (not ours, daily limit, own copy needs paid
+  plan); CPU generation in GitHub Actions; Google Colab (no official headless automation, free GPU
+  not guaranteed, free tier discourages unattended use). Open details: see phase-2 plan.
+- 2026-12-12 — **Owner decided (option A details):** (1) **mood pool** — keep ready tracks per mood
+  in `styles.yaml` (calm, proud, sad, hopeful, devotional, reflective); Create takes an unused track
+  of the quote's mood (the Director still picks the mood from the quote). (2) **2 tracks per mood**
+  (12 WAVs ≈ 42 MB in the private Supabase bucket). (3) Refill by a **nightly** scheduled Actions run
+  **plus a refill right after Create** uses a track; if Kaggle is busy it just retries next time.
+  (4) **Empty mood at Create → live Kaggle run** (≈4 min, up to the 30-min limit) with a clear
+  "waiting for Kaggle" status on the website. A used track is deleted from the pool and recorded
+  in `history.json` (prompt + seed), never reused.
+- 2026-12-13 — **Weights cache dropped** (replaces the 2026-12-12 "Model weights cached once" entry).
+  Measured: with the `tamily-weights` output attached, loading the model took **18 min** (slow
+  read-only input storage); without it ACE-Step downloads the model from Hugging Face (public,
+  free, no token) to local disk and loads it in **~2 min** (job 06). Generating one 18 s track
+  takes only **~3–6 s** on the T4, so a batch costs ≈ start-up + a few seconds per track.
+- 2026-12-13 — **Owner decided:** "no repeats" for music = the **prompt + seed pair** (each mood
+  has one prompt; a new seed gives different music). Brief §6.1, §10.2 and the Phase 9 test updated.
+- 2026-12-13 — **Owner listened** to the pool tracks (e.g. `sad-97bd5982`): "good" → Phase 2's
+  "owner listens" acceptance item met.

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from kaggle.jobs import make_job
+from kaggle.jobs import make_batch, make_job
 from kaggle.manifest import MusicJobError
 from kaggle.music.main import new_manifest
 from kaggle.run_job import MusicJob, Result, kernel_state
@@ -34,8 +34,6 @@ class FakeKaggle:
         if key == "kernels status":
             st = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
             return Result(0, f'tamilyowner/tamily-music has status "{st}"', "")
-        if key == "datasets status":
-            return Result(0, "ready", "")
         if key == "kernels output" and self.manifest is not None:
             out = Path(args[args.index("-p") + 1])
             (out / "manifest.json").write_text(json.dumps(self.manifest), encoding="utf-8")
@@ -78,19 +76,67 @@ def test_success_path(tmp_path):
     music = _runner(fake).run(_job(), tmp_path)
     assert music.name == "music.wav"
     order = [" ".join(c[:2]) for c in fake.calls]
-    assert order[0] == "datasets version" and "kernels push" in order
+    assert order[0] == "kernels push"
     assert (
         order.index("kernels push") < order.index("kernels status") < order.index("kernels output")
     )
-    job = json.loads((tmp_path / "job_dataset" / "job.json").read_text("utf-8"))
+    job = json.loads((tmp_path / "job.json").read_text("utf-8"))
     assert job["gen_seconds"] == 18 and job["speed"] == 0.9 and job["target_lufs"] == -14.0
 
 
-def test_first_run_creates_the_dataset(tmp_path):
-    fake = FakeKaggle(["complete"], manifest=ok_manifest("run-1"),
-                      fail={"datasets version": "404 Dataset not found"})  # fmt: skip
-    _runner(fake).run(_job(), tmp_path)
-    assert ["datasets", "create"] in [c[:2] for c in fake.calls]
+def test_job_is_embedded_in_the_pushed_kernel(tmp_path):
+    fake = FakeKaggle(["complete"], manifest=ok_manifest("run-1"))
+    job = make_job("run-1", "மெல்லிய வீணை, slow veena, no vocals", seed=7)
+    _runner(fake).run(job, tmp_path)
+    assert not any(c[0] == "datasets" for c in fake.calls)  # no job dataset any more
+    src = (tmp_path / "kernel" / "tamily_music.py").read_text("utf-8")
+    ns: dict = {}
+    line = next(x for x in src.splitlines() if x.startswith("EMBEDDED_JOB:"))
+    exec(line, ns)
+    assert json.loads(ns["EMBEDDED_JOB"]) == job  # exact text, Tamil included
+    meta = json.loads((tmp_path / "kernel" / "kernel-metadata.json").read_text("utf-8"))
+    assert meta["dataset_sources"] == []
+
+
+def test_one_flaky_status_check_does_not_end_the_run(tmp_path):
+    fake = FakeKaggle(["running", "complete"], manifest=ok_manifest("run-1"))
+    real, n = fake.__call__, {"bad": 1}
+
+    def flaky(args):
+        if args[:2] == ["kernels", "status"] and n["bad"]:
+            n["bad"] -= 1
+            return Result(1, "", "ConnectionError: timeout=None")
+        return real(args)
+
+    assert _runner(flaky).run(_job(), tmp_path).name == "music.wav"
+
+
+def test_status_failing_ten_times_is_a_problem(tmp_path):
+    fake = FakeKaggle(["running"], fail={"kernels status": "401 Unauthenticated"})
+    with pytest.raises(MusicJobError) as e:
+        _runner(fake).run(_job(), tmp_path)
+    assert e.value.stage == "music_gen" and "10 times" in e.value.report
+
+
+def test_dropped_connection_on_push_is_retried(tmp_path):
+    fake = FakeKaggle(["complete"], manifest=ok_manifest("run-1"))
+    real, n = fake.__call__, {"bad": 2}
+
+    def flaky(args):
+        if args[:2] == ["kernels", "push"] and n["bad"]:
+            n["bad"] -= 1
+            return Result(1, "", "('Connection aborted.', RemoteDisconnected('Remote end closed'))")
+        return real(args)
+
+    assert _runner(flaky).run(_job(), tmp_path).name == "music.wav"
+
+
+def test_push_rejected_for_a_real_reason_is_not_retried(tmp_path):
+    fake = FakeKaggle(["complete"], fail={"kernels push": "Maximum batch GPU session count of 2"})
+    with pytest.raises(MusicJobError) as e:
+        _runner(fake).run(_job(), tmp_path)
+    assert e.value.stage == "kernel_push"
+    assert [c[:2] for c in fake.calls].count(["kernels", "push"]) == 1
 
 
 def test_failed_manifest_reports_stage(tmp_path):
@@ -149,3 +195,117 @@ def test_prompt_naming_an_artist_is_refused():
 )  # fmt: skip
 def test_kernel_state_parsing(text, state):
     assert kernel_state(text) == state
+
+
+class FakeBatchKaggle(FakeKaggle):
+    """`kernels output` writes batch.json + one folder per track; `ok` = track ids that worked."""
+
+    def __init__(self, run_id, ok, **kw):
+        super().__init__(["complete"], **kw)
+        self.run_id, self.ok = run_id, ok
+
+    def __call__(self, args):
+        r = super().__call__(args)
+        if args[:2] == ["kernels", "output"]:
+            out = Path(args[args.index("-p") + 1])
+            ids = self.batch_ids
+            (out / "batch.json").write_text(json.dumps({"run_id": self.run_id, "tracks": [
+                {"track_id": i, "ok": i in self.ok} for i in ids]}), encoding="utf-8")  # fmt: skip
+            for i in ids:
+                d = out / i
+                d.mkdir(parents=True, exist_ok=True)
+                if i in self.ok:
+                    m = ok_manifest(i)
+                    (d / "music.wav").write_bytes(b"RIFF")
+                else:
+                    m = new_manifest(i)
+                    m.update(failed_stage="music_gen", error="CUDA out of memory")
+                (d / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+        return r
+
+
+def _batch():
+    return make_batch("refill-1", [
+        {"track_id": "calm-aa", "mood": "calm", "music_prompt": "slow veena, no vocals", "seed": 1},
+        {"track_id": "sad-bb", "mood": "sad", "music_prompt": "slow flute, no vocals", "seed": 2},
+    ])  # fmt: skip
+
+
+def test_batch_returns_good_tracks_and_failures(tmp_path):
+    fake = FakeBatchKaggle("refill-1", ok={"calm-aa"})
+    fake.batch_ids = ["calm-aa", "sad-bb"]
+    good, bad = _runner(fake).run_batch(_batch(), tmp_path)
+    assert list(good) == ["calm-aa"] and bad["sad-bb"].stage == "music_gen"
+    src = (tmp_path / "kernel" / "tamily_music.py").read_text("utf-8")
+    assert '"tracks"' in src  # the whole batch is embedded
+
+
+def test_batch_with_no_good_track_is_a_problem(tmp_path):
+    fake = FakeBatchKaggle("refill-1", ok=set())
+    fake.batch_ids = ["calm-aa", "sad-bb"]
+    with pytest.raises(MusicJobError) as e:
+        _runner(fake).run_batch(_batch(), tmp_path)
+    assert "no track of 2" in e.value.report
+
+
+def test_batch_refuses_artist_names_and_duplicates():
+    with pytest.raises(ValueError):
+        make_batch("r", [{"track_id": "a", "mood": "calm", "music_prompt": "like Ilaiyaraaja"}])
+    with pytest.raises(ValueError):
+        make_batch("r", [{"track_id": "a", "mood": "calm", "music_prompt": "slow veena"}] * 2)
+
+
+def test_collect_batch_only_when_kaggle_has_finished(tmp_path):
+    fake = FakeBatchKaggle("refill-1", ok={"calm-aa"})
+    fake.batch_ids = ["calm-aa", "sad-bb"]
+    fake.statuses = ["running"]
+    assert _runner(fake).collect_batch(_batch(), tmp_path) is None
+    fake.statuses = ["queued"]  # stuck long after our timeout: drop it
+    assert _runner(fake).collect_batch(_batch(), tmp_path) == ({}, {})
+    fake.statuses = ["complete"]
+    good, bad = _runner(fake).collect_batch(_batch(), tmp_path)
+    assert list(good) == ["calm-aa"] and list(bad) == ["sad-bb"]
+
+
+def test_collect_batch_ignores_output_of_another_push(tmp_path):
+    fake = FakeBatchKaggle("refill-OTHER", ok={"calm-aa"})
+    fake.batch_ids = ["calm-aa"]
+    assert _runner(fake).collect_batch(_batch(), tmp_path) == ({}, {})
+
+
+@pytest.mark.parametrize("state", ["cancelAcknowledged", "error", "queued"])
+def test_cancelled_or_errored_pending_batch_is_dropped(tmp_path, state):
+    fake = FakeBatchKaggle("refill-1", ok={"calm-aa"})
+    fake.batch_ids, fake.statuses = ["calm-aa"], [state]
+    assert _runner(fake).collect_batch(_batch(), tmp_path) == ({}, {})
+
+
+def test_first_status_check_waits_one_poll_after_push(tmp_path):
+    # right after a push Kaggle can still report the previous version as complete
+    clock = FakeClock()
+    seen = []
+    fake = FakeKaggle(["complete"], manifest=ok_manifest("run-1"))
+    real = fake.__call__
+
+    def spy(args):
+        if args[:2] == ["kernels", "status"]:
+            seen.append(clock.t)
+        return real(args)
+
+    _runner(spy, clock).run(_job(), tmp_path)
+    assert seen and seen[0] >= S.poll_s
+
+
+def test_cli_timeout_becomes_a_result_not_a_crash(monkeypatch):
+    import subprocess
+
+    from kaggle import run_job
+
+    monkeypatch.setattr(run_job.shutil, "which", lambda _: "kaggle")
+
+    def boom(*a, **k):
+        raise subprocess.TimeoutExpired(cmd="kaggle", timeout=600)
+
+    monkeypatch.setattr(run_job.subprocess, "run", boom)
+    r = run_job.cli_runner(["kernels", "output", "x"])
+    assert r.returncode == 124 and "timed out" in r.stderr

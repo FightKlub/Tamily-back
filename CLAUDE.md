@@ -51,16 +51,25 @@ the website (FightKlub/Tamily-Front), presses Create, downloads the MP4 + upload
   .github/workflows/   workflow_dispatch, concurrency lock, pinned SHA
   tests/     pytest + fixtures
   ```
-- Flow: Create → Actions (pinned SHA, one run at a time) → Load job → Director (Gemini) → Validate
-  plan → Asset resolver (Storage retry cache, else Kaggle music; FFmpeg background) → Render →
-  Critic → [Retry router ≤ 2 → Human review, flagged] → Upload text → Publish (Storage + history).
+- Flow: Create → Actions (pinned SHA, one run at a time) → Load job → Director (Gemini, picks the
+  mood) → Validate plan → Asset resolver (Storage retry cache, else an unused **mood-pool** track,
+  else live Kaggle; FFmpeg background) → Render → Critic → [Retry router ≤ 2 → Human review,
+  flagged] → Upload text → Publish (Storage + history) → start a pool refill.
+- **Music is made ahead of time** (owner, 2026-12-12): Kaggle's free T4 has no start-time guarantee
+  (30–60+ min queues seen). Pool = 2 ready tracks per `styles.yaml` mood in the Supabase bucket,
+  refilled by one batch Kaggle run nightly + after each Create. Job is embedded in the notebook
+  code (`EMBEDDED_JOB`), music notebook slug `tamily-gen`. Colab/HF/CPU rejected (decisions.md).
 
 ## Stack and commands
 - Python ≥ 3.11 via **uv**: `uv sync`, `uv run pytest -q`, `uvx ruff check .`, `uvx ruff format .`.
 - Media: ffmpeg/ffprobe, Tesseract + `tam`, Pillow **with libraqm** — not on native Windows Python:
   run render code/tests in **WSL Ubuntu or CI (ubuntu-latest)**. Check:
   `python -c "from PIL import features; print(features.check('raqm'))"` → True.
-- Not installed yet: ffmpeg, tesseract, gh, kaggle CLI, supabase CLI (decisions.md §4).
+- Kaggle CLI: `uv tool install kaggle --with six` (2.2.5, `~/.local/bin`); local token in
+  `~/.kaggle/access_token` (owner-made, never read it). No cancel command: stuck runs are stopped by
+  the owner (kaggle.com → View Active Events). Live log: `kaggle kernels logs -f <user>/<slug>`.
+- WSL tests: `scripts/wsl-test.sh` only (own venv). Plain `uv run` in WSL breaks the Windows `.venv`.
+- Not installed yet: ffmpeg (Windows), tesseract, gh, supabase CLI (decisions.md §4).
 - Fill in exact commands as they become real. Keep this file < 200 lines.
 
 ## MCP servers per phase

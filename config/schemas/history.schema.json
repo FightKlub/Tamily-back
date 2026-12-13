@@ -25,6 +25,12 @@
       "music": {
         "type": "string"
       },
+      "music_seed": {
+        "type": "integer"
+      },
+      "music_track": {
+        "type": "string"
+      },
       "layout": {
         "type": "string"
       },

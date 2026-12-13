@@ -12,12 +12,12 @@ from tools.validate_config import DEFAULT_CONFIG, load_yaml_text
 @dataclass(frozen=True)
 class KaggleSettings:
     username: str
-    music_kernel: str = "tamily-music"
+    music_kernel: str = "tamily-gen"
     weights_kernel: str = "tamily-weights"
-    job_dataset: str = "tamily-job"
     machine_shape: str = "NvidiaTeslaT4"
     timeout_min: int = 30
     poll_s: int = 30
+    pool_per_mood: int = 2
 
 
 def load_settings(config_dir: Path = DEFAULT_CONFIG) -> KaggleSettings:

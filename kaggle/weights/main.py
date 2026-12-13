@@ -1,4 +1,8 @@
-"""One-time Kaggle notebook: download the ACE-Step 1.5 weights into this notebook's output.
+"""UNUSED since 2026-12-13 (decisions.md): attaching this output made model loading take 18 min,
+while ACE-Step's own download to local disk takes ~2 min. Kept only as a fallback if that download
+ever stops working.
+
+One-time Kaggle notebook: download the ACE-Step 1.5 weights into this notebook's output.
 
 The music notebook attaches this output as a source (kernel_sources), so the ~10 GB are not
 downloaded again for every Short. Re-run only when the weights should be updated.

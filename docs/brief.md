@@ -4,7 +4,11 @@ Channel name: **Tamily** (the PDF calls the project "Tamil Visionaries"; same pr
 
 Origin: `Tamil_Visionaries_Project_Brief.pdf` (2026-12-11), transcribed here, **plus owner updates
 of 2026-12-11** (marked ⟨owner update⟩): Google Drive removed → Supabase Storage; output delivered
-from Supabase Storage; channel renamed. **This file is now the source of truth**; the PDF is the
+from Supabase Storage; channel renamed. **Owner updates of 2026-12-12** (marked ⟨owner update 2026-12-12⟩): music is
+**made ahead of time on Kaggle into a mood pool** (2 ready tracks per mood) so Create never waits for
+Kaggle's GPU queue; the job is written into the notebook code (no `job.json` dataset). Reasons and
+test results: `docs/reports/2026-12-12-kaggle-music-wait.html`, `docs/decisions.md`.
+**This file is now the source of truth**; the PDF is the
 original and is superseded where they differ. Log further changes in `docs/decisions.md`.
 
 **How to use:** Part A = requirements. Part B = technical design. Part C = phased build plan with
@@ -126,10 +130,14 @@ Behind it an agent pipeline produces the video.
   must detect this and show a clear "project paused — restore it in the Supabase dashboard" message.
   Supabase project ref: `mznilrbfkcvarvxmewst` (organisation "Tamily").
 - Actions minutes on the private repo count against the free allowance → keep runs short.
-- Kaggle notebooks take no parameters: upload `job.json` as a new dataset version, then
-  `kaggle kernels push`.
+- Kaggle notebooks take no parameters: ⟨owner update 2026-12-12⟩ the job (track list: prompts, seeds, durations) is
+  **written into the notebook code** at push time, then `kaggle kernels push` (a dataset upload
+  was slower and the queue tests could not rule it out as a cause of stuck runs).
+- ⟨owner update 2026-12-12⟩ Kaggle's free GPU has **no guaranteed start time**: tests saw ~4 min per track when a T4 was
+  free and 30–60+ min queue waits at other times. Therefore music is **made ahead of time** into a
+  **mood pool** (§7.0), refilled in the background; Create takes a ready track.
 - Kaggle start-up is slow. Assets saved per entry so a retry of the same Short doesn't regenerate.
-  Assets **never shared between different Shorts**.
+  Assets **never shared between different Shorts**: a pool track is used by one Short only.
 - Plain FFmpeg `drawtext` breaks Tamil letter joining → use Pillow + libraqm (or HTML → PNG).
 
 ### 5 End-to-end flow
@@ -138,7 +146,9 @@ Behind it an agent pipeline produces the video.
 3. **Create** starts an Actions run with a **concurrency lock** (one run at a time).
 4. Run reads config at a **pinned commit SHA** (edits during a run don't affect it).
 5. LangGraph: Director → Validate plan → Asset resolver → Render → Critic → Upload text → Publish.
-6. Asset resolver checks the asset store for this same entry's music (retry). Else Kaggle job.
+6. Asset resolver checks the asset store for this same entry's music (retry). Else ⟨owner update 2026-12-12⟩ it takes an
+   unused track of the quote's mood from the **mood pool**; only if that mood is empty, a live
+   Kaggle job (status "waiting for Kaggle"). A refill run is started after the Short is made.
    Background made in code from the chosen colour. Music saved to **Supabase Storage** under the
    entry's date and comes back to the agent from there.
 7. Publish uploads MP4 + `upload.txt` to Supabase Storage and appends `history.json` (committed to `Tamily-back`).
@@ -150,9 +160,9 @@ Behind it an agent pipeline produces the video.
 | Node | Responsibility |
 |---|---|
 | Load job | Read the day's entry from the monthly file at the pinned commit + `history.json`. Stop if quote already in history or entry not `approved`. |
-| Director | Via LLM: read approved translation + meaning, decide **mood**, fill blank fields: music prompt (mood, slow, soothing), background colour from owner's list, layout. Uses style bank, avoids any background/music prompt already in history. **Never touches quote, meaning, translation.** |
+| Director | Via LLM: read approved translation + meaning, decide **mood** (one of `styles.yaml` `music_moods`; ⟨owner update 2026-12-12⟩ the music itself comes from that mood's pool, its prompt is the track's), fill blank fields: background colour from owner's list, layout. Uses style bank, avoids any background already in history (⟨owner update 2026-12-13⟩ music uniqueness = **prompt + seed together**, enforced by the pool). **Never touches quote, meaning, translation.** |
 | Validate plan | Schema check. Tamil words, English translation, meaning **byte-identical** to source entry (text lock). |
-| Asset resolver | Music: this entry's saved track (retry only), else Kaggle. Background: plain earthy colour with breathing, in code. |
+| Asset resolver | Music: this entry's saved track (retry only), else ⟨owner update 2026-12-12⟩ an unused pool track of the plan's mood, else a live Kaggle job. Background: plain earthy colour with breathing, in code. |
 | Render | Call render tool (§8). |
 | Critic | Length = 15 s, resolution, loudness, silence, OCR of a frame vs Tamil words / translation / meaning, all four blocks present in order, no channel name, author name in Tamil script, block slightly above centre, background a single plain earthy colour. |
 | Upload text | Gemini writes ready-to-paste title, description, hashtags in **Tamil and English** → `upload.txt`. Any quote/translation/meaning copied exactly as approved. Title ≤ 100 chars. |
@@ -167,18 +177,28 @@ Behind it an agent pipeline produces the video.
 - Every node wrapped to emit status events (start, end, failure) without per-node duplication.
 
 ### 7 Kaggle job
-**7.1 Actions side:** upload `job.json` as new dataset version → `kaggle kernels push` (T4) → poll
+**7.0 ⟨owner update 2026-12-12⟩ Mood pool:** keep **2 ready tracks per mood** in `styles.yaml` `music_moods` (6 moods →
+12 processed WAVs ≈ 42 MB in the private Supabase bucket). A **refill run** makes whatever is
+missing, as **one batch Kaggle run** (start-up and queue wait paid once): **nightly** (scheduled
+Actions run, quiet GPU hours) and **right after Create** used a track. Busy Kaggle → the refill
+stops at the 30-min limit and leaves the batch **pending**: the next refill collects it if Kaggle
+ran it later, replaces it if it is still stuck in the queue, waits only if it is running
+(⟨owner update 2026-12-13⟩, decisions.md). Create is unaffected while stock lasts. Each track: its mood's
+prompt from `styles.yaml`, fresh seed; a prompt+seed already in `history.json` is never made again. A used track
+leaves the pool and is recorded in `history.json`; it is never reused.
+
+**7.1 Actions side:** ⟨owner update 2026-12-12⟩ write the job (track list) into the notebook code → `kaggle kernels push` (T4) → poll
 status with **30-min timeout** → on done/timeout download output, check `manifest.json` → manifest
-OK: music saved to Supabase Storage under the entry. Music failed / manifest missing / timeout → run
+OK: ⟨owner update 2026-12-12⟩ each good track saved to the mood pool in Supabase Storage (live job: under the entry). Music failed / manifest missing / timeout → run
 stops with a problem report (**no old track is reused**).
 
 **7.2 Notebook steps**
 
 | Step | Detail | On failure |
 |---|---|---|
-| Read job.json | prompts, seed | — |
+| Read job | ⟨owner update 2026-12-12⟩ embedded in the code: a list of tracks (mood, prompt, seed) | — |
 | GPU check | CUDA available, VRAM | Abort: write failed manifest, exit |
-| Music gen | ACE-Step 1.5, 18 s | Retry once; then mark failed in manifest |
+| Music gen | ACE-Step 1.5, 18 s, per track | Retry once; then mark that track failed in manifest (⟨owner update 2026-12-12⟩ other tracks go on) |
 | Audio FX | ~0.9× speed, reverb, low-pass, normalise to −14 LUFS | — |
 | Validate | length, silence, loudness; flags → manifest | — |
 | Write outputs | MP4, WAV, `manifest.json` | — |
@@ -243,9 +263,10 @@ Example quote: யாதும் ஊரே யாவரும் கேளி�
 | File | Purpose |
 |---|---|
 | `styles.yaml` | Style bank: layouts, owner's allowed earthy colours, music prompt ideas per mood, defaults |
-| `history.json` | Every Short ever made: date, quote, background prompt, music prompt, layout |
+| `history.json` | Every Short ever made: date, quote, background prompt, music prompt + ⟨owner update 2026-12-13⟩ `music_seed` (+ `music_track`), layout |
 | `errors.yaml` | Error text → likely cause → suggested fix |
-| `job.json` | Generated per run; sent to Kaggle (prompts, seed, durations) |
+| `job.json` | Generated per run; ⟨owner update 2026-12-12⟩ written into the Kaggle notebook code (track list: mood, prompt, seed, durations) |
+| `music_pool.json` | ⟨owner update 2026-12-12⟩ Pool stock: ready tracks per mood (id, mood, prompt, seed, Storage path); kept beside the WAVs in the Supabase bucket |
 | `manifest.json` | Written by Kaggle; outputs and pass/fail flags per step |
 
 ### 11 Security
@@ -285,7 +306,8 @@ blocks in order Tamil, translation, meaning; long text shrinks/wraps, never over
 
 **Phase 2 — Kaggle asset generator.** Notebook in `kaggle/`: job.json, GPU check, ACE-Step,
 audio FX, validate, outputs + manifest; failure handling per §7.2. Actions-side scripts: upload
-job.json, push kernel, poll with timeout, download + check manifest.
+job.json, push kernel, poll with timeout, download + check manifest. ⟨owner update 2026-12-12⟩ Batch job (several
+tracks per run) and the pool planner (what to make to reach 2 per mood).
 *Tests:* manual run → 15 s processed music at −14 LUFS; forced failures (no GPU, music error) give
 correct manifest flags; timeout stops the run with a problem report.
 
@@ -293,15 +315,20 @@ correct manifest flags; timeout stops the run with a problem report.
 under entry date for retry reuse; Delete action + automatic cleanup after N days. Background generator: one owner colour, slow breathing, 1080×1920, 15 s.
 *Tests:* retry of same entry reuses assets and skips Kaggle; a different entry never gets another
 entry's assets; every background is a single owner-list colour (frame sampling) with visible breathing.
+⟨owner update 2026-12-12⟩ Mood pool in the bucket (`music_pool.json` + WAVs): add/take/remove; a taken track is gone from
+the pool and never offered again.
 
 **Phase 4 — LangGraph agent.** All §6 nodes/edges with retry limits; text lock; Critic checks;
-status-event wrapper.
+status-event wrapper. ⟨owner update 2026-12-12⟩ Asset resolver takes an unused pool track of the plan's mood; empty mood →
+live Kaggle job with a "waiting for Kaggle" status.
 *Tests:* normal entry end-to-end → valid MP4; Director fills blanks; forced invalid plan retries
 once then style defaults; forced Critic failure routes to Render / Asset resolver correctly, stops
 after 2 attempts with human-review flag; quote in output identical to input in every test.
 
 **Phase 5 — GitHub Actions workflow.** `workflow_dispatch`, concurrency lock, pinned SHA; runs
-agent, publishes Release, appends history; all secrets from Actions secrets.
+agent, publishes Release, appends history; all secrets from Actions secrets. ⟨owner update 2026-12-12⟩ Pool refill
+workflow: nightly schedule + started after each Create; one batch Kaggle run; busy Kaggle → fails
+quietly, retried next time.
 *Tests:* two quick triggers → one run at a time; config edit during run doesn't change it; Storage
 has the entry's MP4 + upload.txt; history.json updated.
 
@@ -323,7 +350,7 @@ via a signed URL; Delete removes the entry's Storage files; a paused Supabase pr
 paused message instead of a broken page.
 
 **Phase 8 — End-to-end.** A week (7 Shorts) from the website; ≥1 forced failure per layer (LLM,
-Kaggle, render, Critic); uniqueness across months (quote, background prompt, music prompt); layouts
+Kaggle, render, Critic); uniqueness across months (quote, background prompt, music prompt + seed ⟨owner update 2026-12-13⟩); layouts
 rotate; total cost zero; Kaggle usage within weekly free hours.
 
 **Phase 9 — Completion.** Owner edits, Creates, downloads a correct 15 s Short without code;

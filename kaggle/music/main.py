@@ -4,7 +4,8 @@ job.json -> GPU check -> ACE-Step 1.5 turbo (planner OFF, instrumental, 18 s; re
 audio FX (0.9x, reverb, low-pass, -14 LUFS) -> validate -> music.wav + manifest.json.
 
 Every outcome writes manifest.json; a failed step marks `failed_stage` and stops. Prompts describe
-sound only (hard rule 3). No secrets are used here: per-run data comes in through job.json.
+sound only (hard rule 3). No secrets are used here: build_kernel.py writes this run's job into
+EMBEDDED_JOB (a private job dataset made GPU runs queue forever, see decisions.md).
 This file is combined with tools/audiofx.py into one script by kaggle/build_kernel.py.
 """
 
@@ -25,8 +26,27 @@ try:  # in the repo; on Kaggle these names are inlined above by build_kernel.py
 except ImportError:  # pragma: no cover
     pass
 
+EMBEDDED_JOB: str | None = None  # replaced by build_kernel.py with this run's job (JSON text)
+
 STEPS = ("job", "gpu", "music_gen", "audio_fx", "validate")
 ACESTEP_REPO = "https://github.com/ace-step/ACE-Step-1.5.git"
+# Pinned: the commit every successful real run used (13 Dec 2026). Change only after a test run.
+ACESTEP_COMMIT = "ca1e85fe9430179831e6bc6be790c332190a3866"
+ACESTEP_DEPS = (  # imports reached by acestep.handler/inference (checked 2026-12-12), minus torch
+    "loguru>=0.7.3",
+    "einops>=0.8.1",
+    "transformers>=4.51.0,<4.58.0",
+    "diffusers>=0.37.0",
+    "accelerate>=1.12.0",
+    "vector-quantize-pytorch>=1.27.15",
+    "soundfile>=0.13.1",
+    "diskcache",
+    "toml",
+    "numba>=0.63.1",
+    "scipy>=1.10.1",
+    "safetensors",
+    "huggingface_hub",
+)
 DIT_MODEL = "acestep-v15-turbo"  # MIT; planner LM deliberately not loaded (licence)
 
 
@@ -82,28 +102,75 @@ def real_gpu_check() -> dict:
 _HANDLER = None
 
 
+# Fallback only (no weights input is attached since 2026-12-13): if a weights notebook is ever
+# attached again, its read-only files are mirrored so ACE-Step can rewrite its model code.
+def writable_mirror(src: Path, dst: Path, copy_below_mb: float = 50) -> Path:
+    """Same tree as `src` under `dst`: small files (code, configs) copied so they can be
+    rewritten, large weight files symlinked (no time or disk spent)."""
+    import shutil
+
+    for f in src.rglob("*"):
+        if not f.is_file():
+            continue
+        t = dst / f.relative_to(src)
+        if t.exists() or t.is_symlink():
+            continue
+        t.parent.mkdir(parents=True, exist_ok=True)
+        if f.stat().st_size < copy_below_mb * 1e6:
+            shutil.copy2(f, t)
+        else:
+            t.symlink_to(f)
+    return dst
+
+
+def find_weights(root: str = "/kaggle/input") -> str | None:
+    """The attached weights notebook's `checkpoints` folder (its mount depth varies on Kaggle)."""
+    for depth in range(1, 5):
+        hits = sorted(glob.glob(f"{root}/{'*/' * depth}checkpoints"))
+        if hits:
+            return hits[0]
+    return None
+
+
 def _acestep_handler():
     """Install ACE-Step 1.5 once per session and load the turbo DiT (no planner)."""
     global _HANDLER
     if _HANDLER is not None:
         return _HANDLER
-    weights = sorted(glob.glob("/kaggle/input/*/checkpoints"))
-    if weights:
-        os.environ.setdefault("ACESTEP_CHECKPOINTS_DIR", weights[0])
+    weights = find_weights()
+    print(f"cached weights: {weights or 'none attached - ACE-Step downloads them to local disk'}")
+    if weights:  # inputs are read-only, but ACE-Step rewrites its model code files on load
+        writable = writable_mirror(Path(weights), Path("/kaggle/tmp/checkpoints"))
+        os.environ.setdefault("ACESTEP_CHECKPOINTS_DIR", str(writable))
     repo = Path("/kaggle/tmp/ACE-Step-1.5")
-    if not repo.exists():
-        subprocess.run(["git", "clone", "--depth", "1", ACESTEP_REPO, str(repo)], check=True)
-        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-e", str(repo)], check=True)
+    done = repo.parent / "acestep-installed"  # only written after a successful install
+    if not done.exists():
+        if not repo.exists():
+            repo.mkdir(parents=True)
+            for cmd in (["init", "-q"], ["remote", "add", "origin", ACESTEP_REPO],
+                        ["fetch", "-q", "--depth", "1", "origin", ACESTEP_COMMIT],
+                        ["checkout", "-q", "FETCH_HEAD"]):  # fmt: skip
+                subprocess.run(["git", "-C", str(repo), *cmd], check=True)
+        # Not `pip install -e`: the package says Python <3.13 (Kaggle has 3.13) and pins its own
+        # torch. Use the repo from sys.path, keep Kaggle's torch, add only what generation needs.
+        pip = [sys.executable, "-m", "pip", "install", "-q", *ACESTEP_DEPS]
+        r = subprocess.run(pip, capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError(f"pip install failed:\n{(r.stderr or r.stdout)[-2000:]}")
+        done.write_text("ok", encoding="utf-8")
     sys.path.insert(0, str(repo))
     from acestep.handler import AceStepHandler
 
     h = AceStepHandler()
-    h.initialize_service(project_root=str(repo), config_path=DIT_MODEL, device="cuda")
+    msg, ok = h.initialize_service(project_root=str(repo), config_path=DIT_MODEL, device="cuda")
+    if not ok:  # ACE-Step returns its error instead of raising
+        raise RuntimeError(f"ACE-Step could not load the model:\n{str(msg)[-2000:]}")
     _HANDLER = h
     return h
 
 
 def acestep_generate(prompt: str, seed: int, seconds: float, out_dir: Path) -> Path:
+    handler = _acestep_handler()  # installs ACE-Step first; only then can it be imported
     from acestep.inference import GenerationConfig, GenerationParams, generate_music
 
     params = GenerationParams(
@@ -115,7 +182,10 @@ def acestep_generate(prompt: str, seed: int, seconds: float, out_dir: Path) -> P
         thinking=False,  # planner LM off
     )
     config = GenerationConfig(batch_size=1, audio_format="wav", use_random_seed=False)
-    result = generate_music(_acestep_handler(), None, params, config, save_dir=str(out_dir))
+    result = generate_music(handler, None, params, config, save_dir=str(out_dir))
+    if not getattr(result, "audios", None):
+        detail = getattr(result, "error", None) or getattr(result, "status_message", "") or result
+        raise RuntimeError(f"ACE-Step returned no audio: {str(detail)[-1500:]}")
     return Path(result.audios[0]["path"])
 
 
@@ -162,19 +232,63 @@ def run(job: dict, out_dir: Path, gpu_check=real_gpu_check, generate=acestep_gen
     try:
         music = process(Path(raw), out_dir / "music.wav", speed=speed, target_lufs=lufs)
         m["steps"]["audio_fx"], m["output"] = "ok", music.name
-    except AudioFxError as e:
-        return _finish(_fail(m, "audio_fx", str(e)), out_dir, t0)
+    except Exception as e:  # noqa: BLE001  (ffprobe missing/timeout, bad loudnorm JSON, ...)
+        detail = str(e) if isinstance(e, AudioFxError) else traceback.format_exc()
+        return _finish(_fail(m, "audio_fx", detail), out_dir, t0)
 
     try:
         flags = validate(music, target_lufs=lufs)
-    except AudioFxError as e:
-        return _finish(_fail(m, "validate", str(e)), out_dir, t0)
+    except Exception as e:  # noqa: BLE001
+        detail = str(e) if isinstance(e, AudioFxError) else traceback.format_exc()
+        return _finish(_fail(m, "validate", detail), out_dir, t0)
     m["flags"] = flags
     bad = [k for k in ("length_ok", "not_silent", "loudness_ok") if not flags[k]]
     if bad:
         return _finish(_fail(m, "validate", f"checks failed: {', '.join(bad)}"), out_dir, t0)
     m["steps"]["validate"], m["ok"] = "ok", True
     return _finish(m, out_dir, t0)
+
+
+def run_batch(batch: dict, out_dir: Path, gpu_check=real_gpu_check,
+              generate=acestep_generate) -> dict:  # fmt: skip
+    """Pool refill: several tracks in one Kaggle session (start-up and queue wait paid once).
+
+    Each track gets its own folder `<out_dir>/<track_id>/` with music.wav + manifest.json (the
+    single-track format); one bad track never stops the others. Writes `batch.json` listing them.
+    """
+    t0 = time.time()
+    summary: dict = {"run_id": str(batch.get("run_id", "unknown")), "tracks": [], "gpu": None}
+    tracks = batch.get("tracks") or []
+    gpu_info, gpu_err = None, None
+    try:
+        gpu_info = gpu_check()
+    except Exception as e:  # noqa: BLE001
+        gpu_err = str(e)
+    summary["gpu"] = gpu_info
+
+    def cached_gpu() -> dict:
+        if gpu_err:
+            raise RuntimeError(gpu_err)
+        return gpu_info
+
+    for t in tracks:
+        tid = str(t.get("track_id") or "")
+        if not tid or "/" in tid or tid.startswith("."):
+            summary["tracks"].append({"track_id": tid, "ok": False, "failed_stage": "job",
+                                      "error": "bad track_id"})  # fmt: skip
+            continue
+        try:  # one track must never take the whole batch (and batch.json) down
+            m = run({**t, "run_id": tid}, out_dir / tid, gpu_check=cached_gpu, generate=generate)
+        except Exception:  # noqa: BLE001
+            m = _fail(new_manifest(tid), "music_gen", traceback.format_exc())
+            write_manifest(m, out_dir / tid)
+        summary["tracks"].append({"track_id": tid, "mood": t.get("mood"), "ok": m["ok"],
+                                  "failed_stage": m["failed_stage"]})  # fmt: skip
+    summary["timings_s"] = {"total": round(time.time() - t0, 1)}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "batch.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False),
+                                        encoding="utf-8")  # fmt: skip
+    return summary
 
 
 def _finish(m: dict, out_dir: Path, t0: float) -> dict:
@@ -185,26 +299,29 @@ def _finish(m: dict, out_dir: Path, t0: float) -> dict:
     return m
 
 
-def find_job() -> Path:
-    env = os.environ.get("TAMILY_JOB")
+def load_job() -> dict:
+    env = os.environ.get("TAMILY_JOB")  # local runs: path to a job.json
     if env:
-        return Path(env)
-    hits = sorted(glob.glob("/kaggle/input/*/job.json"))
-    if not hits:
-        raise FileNotFoundError("job.json not found in /kaggle/input/*/")
-    return Path(hits[0])
+        return json.loads(Path(env).read_text(encoding="utf-8"))
+    if EMBEDDED_JOB is None:
+        raise ValueError("no job: EMBEDDED_JOB is empty and TAMILY_JOB is not set")
+    return json.loads(EMBEDDED_JOB)
 
 
 def main() -> int:
     out_dir = Path(os.environ.get("TAMILY_OUT", "/kaggle/working"))
     try:
-        job = json.loads(find_job().read_text(encoding="utf-8"))
+        job = load_job()
     except Exception as e:  # noqa: BLE001
-        m = _fail(new_manifest("unknown"), "job", f"cannot read job.json: {e!r}")
+        m = _fail(new_manifest("unknown"), "job", f"cannot read the job: {e!r}")
         write_manifest(m, out_dir)
         print(json.dumps(m, indent=2))
         return 1
-    m = run(job, out_dir)
+    if "tracks" in job:  # pool refill batch
+        b = run_batch(job, out_dir)
+        print(json.dumps(b, indent=2, ensure_ascii=False))
+        return 0 if any(t["ok"] for t in b["tracks"]) else 1
+    m = run(job, out_dir)  # one live track
     print(json.dumps(m, indent=2, ensure_ascii=False))
     return 0 if m["ok"] else 1
 

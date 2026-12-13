@@ -36,6 +36,22 @@ def make_job(run_id: str, music_prompt: str, seed: int | None = None,
     return job
 
 
+def make_batch(run_id: str, tracks: list[dict]) -> dict:
+    """Pool refill job: several tracks, each like make_job's output plus `track_id` and `mood`."""
+    if not tracks:
+        raise ValueError("batch has no tracks")
+    out, seen = [], set()
+    for t in tracks:
+        tid = t["track_id"]
+        if tid in seen:
+            raise ValueError(f"duplicate track_id {tid}")
+        seen.add(tid)
+        job = make_job(tid, t["music_prompt"], t.get("seed"), t.get("simulate"))
+        job.pop("run_id")
+        out.append({"track_id": tid, "mood": t["mood"], **job})
+    return {"run_id": run_id, "tracks": out}
+
+
 def write_job(job: dict, folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     p = folder / "job.json"

@@ -134,6 +134,9 @@
         },
         "silence_s": {
           "type": "number"
+        },
+        "silence_in_short_s": {
+          "type": "number"
         }
       }
     },
