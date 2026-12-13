@@ -150,3 +150,14 @@ here with a date. Never decide silently.
   has one prompt; a new seed gives different music). Brief §6.1, §10.2 and the Phase 9 test updated.
 - 2026-12-13 — **Owner listened** to the pool tracks (e.g. `sad-97bd5982`): "good" → Phase 2's
   "owner listens" acceptance item met.
+- 2026-12-13 — **Owner decided (Phase 3):** (1) an entry's `background` field accepts **a colour
+  name from `styles.yaml` or an exact `#RRGGBB`**; anything else is rejected with a clear message
+  (no AI guesses colours; replaces "any earthy colour, free text" of 2026-12-11). Empty → Director
+  picks from the list. (2) **Retry reuses** an entry's saved music + colour **only if its text is
+  unchanged** (quote, `author_ta`, translation, meaning); edited text = new entry: fresh music +
+  colour, the old track is recorded as used. (3) For real-bucket tests on the owner's PC the
+  Supabase secret key lives in **`~/.tamily/supabase-secret`** (saved by the owner with a clipboard
+  command; never read by Claude, never in the repo). Actions keeps using its own secret.
+- 2026-12-13 — **Storage cleanup runs in GitHub Actions** (nightly, with the pool refill), through
+  the Storage API: deleting `storage.objects` rows in SQL leaves orphan files (Supabase docs), and
+  a paused free project would stop an in-database schedule anyway.

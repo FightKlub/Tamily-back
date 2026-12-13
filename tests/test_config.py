@@ -166,3 +166,15 @@ def test_artist_name_at_end_of_prompt(cfg):
         cfg / "styles.yaml", lambda d: d["music_moods"].update(calm="soft strings like Deva")
     )
     _assert_problem(cfg, "names 'deva'")
+
+
+@pytest.mark.parametrize("value", ["terracotta", "Sage", "#4e3b2c", ""])
+def test_background_name_or_hex_accepted(cfg, value):
+    _edit_yaml(cfg / "content" / "2026-12.yaml", lambda d: d[0].update(background=value))
+    assert validate(cfg) == []
+
+
+@pytest.mark.parametrize("value", ["plain terracotta brown", "#B5653", "blue-ish"])
+def test_background_free_text_rejected(cfg, value):
+    _edit_yaml(cfg / "content" / "2026-12.yaml", lambda d: d[0].update(background=value))
+    _assert_problem(cfg, "must be a colour name from styles.yaml or an exact #RRGGBB")

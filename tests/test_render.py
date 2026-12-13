@@ -146,3 +146,13 @@ def test_encode_failure_reports_stage_and_stderr(styles, sample_texts, test_tone
     assert e.value.stage == "encode"
     assert e.value.detail
     assert not list(tmp_path.glob("tamily-render-*")), "temp folder must be cleaned up"
+
+
+def test_render_background_passes_the_checker(renders):
+    """The final Short: strips above and below the text are one breathing list colour."""
+    from tests.conftest import COLOURS
+    from tools.background import check_background
+
+    for name, res in renders.items():
+        rep = check_background(res.out, COLOURS[name], region="edges")
+        assert rep.ok, (name, rep)

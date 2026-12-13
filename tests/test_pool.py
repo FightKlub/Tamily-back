@@ -1,12 +1,27 @@
-"""Phase 2 (option A): mood pool planner, take, add, refill with a fake Kaggle runner."""
+"""Mood pool: planner, take, add, refill with a fake Kaggle runner (Phase 2), and the pool in
+the bucket (Phase 3): add / take-for-entry (move) / remove, on LocalStorage."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
+import pytest
+
+from kaggle import pool as pl
 from kaggle.manifest import MusicJobError
 from kaggle.pool import add_tracks, load_moods, load_pool, plan_refill, refill, save_pool, take
+from tools.storage import LocalStorage, exists
+
+
+@pytest.fixture
+def bucket(tmp_path) -> LocalStorage:
+    return LocalStorage(tmp_path / "bucket")
+
+
+def _refill(bucket, tmp_path, **kw):
+    return refill(bucket, work=tmp_path / "work", **kw)
+
 
 MOODS = {"calm": "slow veena, no vocals", "sad": "slow flute, no vocals", "proud": "slow reed"}
 
@@ -54,18 +69,18 @@ def test_take_removes_the_oldest_of_that_mood_only():
     assert take(pool, "proud") is None
 
 
-def test_add_tracks_copies_good_ones_and_saves(tmp_path):
+def test_add_tracks_uploads_good_ones_and_saves(tmp_path, bucket):
     src = tmp_path / "out" / "calm-aa" / "music.wav"
     src.parent.mkdir(parents=True)
     src.write_bytes(b"RIFF")
     plan = [{"track_id": "calm-aa", "mood": "calm", "music_prompt": "p", "seed": 3},
             {"track_id": "sad-bb", "mood": "sad", "music_prompt": "q", "seed": 4}]  # fmt: skip
     pool = {"tracks": []}
-    added = add_tracks(pool, plan, {"calm-aa": src}, tmp_path / "pool")
+    added = add_tracks(pool, plan, {"calm-aa": src}, bucket)
     assert [a["id"] for a in added] == ["calm-aa"]
-    assert (tmp_path / "pool" / "calm" / "calm-aa.wav").read_bytes() == b"RIFF"
-    save_pool(pool, tmp_path / "pool")
-    assert load_pool(tmp_path / "pool")["tracks"][0]["path"] == "calm/calm-aa.wav"
+    assert bucket.get("pool/calm/calm-aa.wav") == b"RIFF"
+    save_pool(pool, bucket)
+    assert load_pool(bucket)["tracks"][0]["path"] == "pool/calm/calm-aa.wav"
 
 
 class FakeRunner:
@@ -96,48 +111,46 @@ class FakeRunner:
         return good, bad
 
 
-def test_refill_fills_every_mood_in_one_batch(tmp_path):
+def test_refill_fills_every_mood_in_one_batch(tmp_path, bucket):
     runner = FakeRunner()
-    report = refill(tmp_path, job_runner=runner)
+    report = _refill(bucket, tmp_path, job_runner=runner)
     moods = load_moods()
     assert len(runner.batches) == 1 and len(runner.batches[0]["tracks"]) == 2 * len(moods)
     assert report["stock"] == {m: 2 for m in moods} and not report["failed"]
-    assert refill(tmp_path, job_runner=runner)["made"] == []  # full: nothing to do
+    assert _refill(bucket, tmp_path, job_runner=runner)["made"] == []  # full: nothing to do
 
 
-def test_refill_keeps_good_tracks_when_one_is_forced_to_fail(tmp_path):
-    report = refill(tmp_path, limit=3, simulate="music_error", job_runner=FakeRunner())
+def test_refill_keeps_good_tracks_when_one_is_forced_to_fail(tmp_path, bucket):
+    report = _refill(bucket, tmp_path, limit=3, simulate="music_error", job_runner=FakeRunner())
     assert len(report["made"]) == 2 and len(report["failed"]) == 1
     assert sum(report["stock"].values()) == 2
 
 
-def test_track_ids_are_unique_across_refills(tmp_path):
+def test_track_ids_are_unique_across_refills(tmp_path, bucket):
     runner = FakeRunner()
-    refill(tmp_path, limit=3, job_runner=runner)
-    refill(tmp_path, job_runner=runner)
-    ids = [t["id"] for t in load_pool(tmp_path)["tracks"]]
+    _refill(bucket, tmp_path, limit=3, job_runner=runner)
+    _refill(bucket, tmp_path, job_runner=runner)
+    ids = [t["id"] for t in load_pool(bucket)["tracks"]]
     assert len(ids) == len(set(ids)) == 2 * len(load_moods())
 
 
-def test_timed_out_batch_is_collected_later_and_not_stacked(tmp_path):
-    import pytest
-
+def test_timed_out_batch_is_collected_later_and_not_stacked(tmp_path, bucket):
     runner = FakeRunner(timeout=True)
     with pytest.raises(MusicJobError):
-        refill(tmp_path, limit=2, job_runner=runner)
-    assert (tmp_path / "pending.json").is_file()
+        _refill(bucket, tmp_path, limit=2, job_runner=runner)
+    assert exists(bucket, pl.PENDING_FILE)
     # still running on Kaggle: nothing new is pushed
-    report = refill(tmp_path, job_runner=runner)
+    report = _refill(bucket, tmp_path, job_runner=runner)
     assert "waiting" in report and len(runner.batches) == 1
     # it ran later: its tracks are collected, then the rest is planned in a new batch
     runner.late = "done"
-    report = refill(tmp_path, job_runner=runner)
-    assert len(report["collected"]) == 2 and not (tmp_path / "pending.json").exists()
+    report = _refill(bucket, tmp_path, job_runner=runner)
+    assert len(report["collected"]) == 2 and not exists(bucket, pl.PENDING_FILE)
     assert sum(report["stock"].values()) == 2 * len(load_moods())
     assert len(runner.batches) == 2
 
 
-def test_seed_really_used_is_recorded(tmp_path):
+def test_seed_really_used_is_recorded(tmp_path, bucket):
     # the notebook retries with seed+1; the pool must store that seed, not the planned one
     src = tmp_path / "out" / "calm-aa" / "music.wav"
     src.parent.mkdir(parents=True)
@@ -145,18 +158,18 @@ def test_seed_really_used_is_recorded(tmp_path):
     (src.parent / "manifest.json").write_text(json.dumps({"seed": 4}), encoding="utf-8")
     pool = {"tracks": []}
     plan = [{"track_id": "calm-aa", "mood": "calm", "music_prompt": "p", "seed": 3}]
-    add_tracks(pool, plan, {"calm-aa": src}, tmp_path / "pool")
+    add_tracks(pool, plan, {"calm-aa": src}, bucket)
     assert pool["tracks"][0]["seed"] == 4
 
 
-def test_same_track_is_never_added_twice(tmp_path):
+def test_same_track_is_never_added_twice(tmp_path, bucket):
     src = tmp_path / "w" / "music.wav"
     src.parent.mkdir(parents=True)
     src.write_bytes(b"RIFF")
     plan = [{"track_id": "calm-aa", "mood": "calm", "music_prompt": "p", "seed": 3}]
     pool = {"tracks": []}
-    add_tracks(pool, plan, {"calm-aa": src}, tmp_path / "pool")
-    assert add_tracks(pool, plan, {"calm-aa": src}, tmp_path / "pool") == []
+    add_tracks(pool, plan, {"calm-aa": src}, bucket)
+    assert add_tracks(pool, plan, {"calm-aa": src}, bucket) == []
     assert len(pool["tracks"]) == 1
 
 
@@ -166,17 +179,13 @@ class NetworkDownRunner(FakeRunner):
         raise MusicJobError("download", "Connection aborted")
 
 
-def test_any_failure_after_push_keeps_the_batch_pending(tmp_path):
-    import pytest
-
+def test_any_failure_after_push_keeps_the_batch_pending(tmp_path, bucket):
     with pytest.raises(MusicJobError):
-        refill(tmp_path, limit=1, job_runner=NetworkDownRunner())
-    assert (tmp_path / "pending.json").is_file()
+        _refill(bucket, tmp_path, limit=1, job_runner=NetworkDownRunner())
+    assert exists(bucket, pl.PENDING_FILE)
 
 
-def test_finished_batch_with_no_good_track_is_not_left_pending(tmp_path):
-    import pytest
-
+def test_finished_batch_with_no_good_track_is_not_left_pending(tmp_path, bucket):
     from kaggle.run_job import BatchEmptyError
 
     class EmptyRunner(FakeRunner):
@@ -184,10 +193,79 @@ def test_finished_batch_with_no_good_track_is_not_left_pending(tmp_path):
             raise BatchEmptyError("validate", "no track of 1 came out")
 
     with pytest.raises(BatchEmptyError):
-        refill(tmp_path, limit=1, job_runner=EmptyRunner())
-    assert not (tmp_path / "pending.json").exists()
+        _refill(bucket, tmp_path, limit=1, job_runner=EmptyRunner())
+    assert not exists(bucket, pl.PENDING_FILE)
 
 
-def test_successful_refill_leaves_nothing_pending(tmp_path):
-    refill(tmp_path, limit=2, job_runner=FakeRunner())
-    assert not (tmp_path / "pending.json").exists()
+def test_successful_refill_leaves_nothing_pending(tmp_path, bucket):
+    _refill(bucket, tmp_path, limit=2, job_runner=FakeRunner())
+    assert not exists(bucket, pl.PENDING_FILE)
+
+
+# ---------------------------------------------------------------- Phase 3: pool in the bucket
+
+
+def _full_pool(bucket, tmp_path):
+    _refill(bucket, tmp_path, job_runner=FakeRunner())
+    return load_pool(bucket)
+
+
+def test_take_for_entry_moves_the_wav_and_unlists_it(tmp_path, bucket):
+    before = _full_pool(bucket, tmp_path)
+    first_calm = next(t for t in before["tracks"] if t["mood"] == "calm")
+    got = pl.take_for_entry(bucket, "calm", "2026-12-20")
+    assert got["id"] == first_calm["id"] and got["path"] == "entries/2026-12-20/music.wav"
+    assert got["prompt"] == first_calm["prompt"] and got["seed"] == first_calm["seed"]
+    assert bucket.get("entries/2026-12-20/music.wav") == b"RIFF"
+    assert not exists(bucket, first_calm["path"])
+    after = load_pool(bucket)
+    assert first_calm["id"] not in {t["id"] for t in after["tracks"]}
+    assert pl.stock(after)["calm"] == 1
+
+
+def test_taken_track_is_never_offered_again(tmp_path, bucket):
+    _full_pool(bucket, tmp_path)
+    a = pl.take_for_entry(bucket, "calm", "2026-12-20")
+    b = pl.take_for_entry(bucket, "calm", "2026-12-21")
+    assert a["id"] != b["id"]
+    assert pl.take_for_entry(bucket, "calm", "2026-12-22") is None  # empty -> live Kaggle job
+    # Publish records the used pair in history; a refill never makes that pair again
+    history = [{"music": a["prompt"], "music_seed": a["seed"]},
+               {"music": b["prompt"], "music_seed": b["seed"]}]  # fmt: skip
+    plan = plan_refill(load_pool(bucket), load_moods(), history, per_mood=2)
+    assert {(t["music_prompt"], t["seed"]) for t in plan}.isdisjoint(
+        {(a["prompt"], a["seed"]), (b["prompt"], b["seed"])})  # fmt: skip
+    assert all(t["track_id"] not in (a["id"], b["id"]) for t in plan)
+
+
+def test_take_skips_a_listed_track_whose_wav_is_gone(tmp_path, bucket):
+    pool = _full_pool(bucket, tmp_path)
+    calm = [t for t in pool["tracks"] if t["mood"] == "calm"]
+    bucket.delete([calm[0]["path"]])
+    got = pl.take_for_entry(bucket, "calm", "2026-12-20")
+    assert got["id"] == calm[1]["id"]
+    assert pl.stock(load_pool(bucket))["calm"] == 0
+
+
+def test_remove_deletes_wav_and_listing(tmp_path, bucket):
+    pool = _full_pool(bucket, tmp_path)
+    t = pool["tracks"][0]
+    assert pl.remove(bucket, t["id"])["id"] == t["id"]
+    assert not exists(bucket, t["path"])
+    assert t["id"] not in {x["id"] for x in load_pool(bucket)["tracks"]}
+    assert pl.remove(bucket, "nope") is None
+
+
+def test_upload_local_copies_phase2_pool_once(tmp_path, bucket):
+    src = tmp_path / "runs_pool"
+    (src / "calm").mkdir(parents=True)
+    (src / "calm" / "calm-11.wav").write_bytes(b"RIFF11")
+    (src / "music_pool.json").write_text(json.dumps({"tracks": [
+        {"id": "calm-11", "mood": "calm", "prompt": "p", "seed": 9, "path": "calm/calm-11.wav",
+         "made": "2026-12-13"}]}), encoding="utf-8")  # fmt: skip
+    assert pl.upload_local(bucket, src) == ["calm-11"]
+    assert pl.upload_local(bucket, src) == []  # second time: nothing doubled
+    t = load_pool(bucket)["tracks"]
+    assert t == [{"id": "calm-11", "mood": "calm", "prompt": "p", "seed": 9,
+                  "path": "pool/calm/calm-11.wav", "made": "2026-12-13"}]  # fmt: skip
+    assert bucket.get("pool/calm/calm-11.wav") == b"RIFF11"

@@ -43,7 +43,8 @@ Faceless YouTube channel for the Tamil-speaking community (Tamil Nadu + worldwid
 - **Background colour rule:** earthy colours only; **plain — one colour, no mixing** (no gradients,
   no multi-colour scenes). Colours only from the **owner's list in `styles.yaml`**. **Slow breathing
   motion**: whole colour gently brightens and dims; never introduces a second colour. Applies to
-  every background instruction, owner-written or Director-filled.
+  every background instruction, owner-written or Director-filled. ⟨owner update 2026-12-13⟩ An entry's
+  `background` is a colour **name from that list or an exact `#RRGGBB`**; anything else is rejected.
 - **No channel name or handle** on the video.
 - Font: classic, traditional (book-like, literary) Tamil font.
 - Music mood matches the quote's mood (calm, proud, sad, hopeful…), always slow and soothing.
@@ -249,7 +250,7 @@ Each step sends a status event (internet on; status key in **Kaggle Secrets**, n
   quote: "<Tamil text exactly as the owner wrote it>"
   author: "Kaniyan Poongundranar"
   source: "Purananuru 192"
-  background: "plain terracotta brown, one colour, no mixing"
+  background: "terracotta"   # ⟨owner update 2026-12-13⟩ list name or #RRGGBB
   music: "slow veena and flute, soft strings, nostalgic, 65 BPM, no vocals"
   layout: "centered_serif"
   meaning: "<meaning in Tamil: Gemini draft, edited by the owner>"
@@ -312,7 +313,7 @@ tracks per run) and the pool planner (what to make to reach 2 per mood).
 correct manifest flags; timeout stops the run with a problem report.
 
 **Phase 3 — Asset store + background generator.** Save assets to the Supabase Storage bucket
-under entry date for retry reuse; Delete action + automatic cleanup after N days. Background generator: one owner colour, slow breathing, 1080×1920, 15 s.
+under entry date for retry reuse (⟨owner update 2026-12-13⟩ only while the entry's text is unchanged); Delete action + automatic cleanup after N days. Background generator: one owner colour, slow breathing, 1080×1920, 15 s.
 *Tests:* retry of same entry reuses assets and skips Kaggle; a different entry never gets another
 entry's assets; every background is a single owner-list colour (frame sampling) with visible breathing.
 ⟨owner update 2026-12-12⟩ Mood pool in the bucket (`music_pool.json` + WAVs): add/take/remove; a taken track is gone from

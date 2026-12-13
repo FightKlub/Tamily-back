@@ -20,6 +20,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from tools.background import TO_709, breathing_chain, colour_source, resolve_colour
 from tools.errors import RenderError, stderr_tail
 from tools.text_image import TextImage, Texts, build_text_image, pick_text_colour
 from tools.validate_config import DEFAULT_CONFIG, ROOT, load_yaml_text
@@ -27,9 +28,6 @@ from tools.validate_config import DEFAULT_CONFIG, ROOT, load_yaml_text
 DURATION = 15.0
 FPS = 30
 FADE = 0.5
-# exact colours on YouTube: convert RGB with the HD (BT.709) matrix and tag the file so
-# players don't guess BT.601 and shift the owner's hex
-TO_709 = "scale=out_color_matrix=bt709:out_range=tv"
 W, H = 1080, 1920
 HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 TIMEOUT_S = 600  # a hung ffmpeg must not block the run silently
@@ -114,13 +112,9 @@ def render(job: RenderJob, styles: dict, workdir: Path | None = None) -> RenderR
 
 def _encode(job: RenderJob, styles: dict, png: Path) -> None:
 
-    amp = styles["breathing"]["amplitude"]
-    period = styles["breathing"]["period_s"]
-    hexc = job.background_hex.lstrip("#")
     fade_out = DURATION - FADE
     vf = (
-        f"[0:v]format=rgb24,{TO_709},format=yuv444p,"
-        f"eq=brightness='{amp}*sin(2*PI*t/{period})':eval=frame[bg];"
+        f"[0:v]{breathing_chain(styles)}[bg];"  # tools/background.py: one colour, breathing
         f"[1:v]format=rgba,{TO_709},format=yuva444p[txt];"
         f"[bg][txt]overlay=0:0:format=yuv444,"
         f"fade=t=in:st=0:d={FADE},fade=t=out:st={fade_out}:d={FADE},format=yuv420p[v];"
@@ -129,7 +123,7 @@ def _encode(job: RenderJob, styles: dict, png: Path) -> None:
     )
     cmd = [
         _need("ffmpeg"), "-hide_banner", "-y",
-        "-f", "lavfi", "-i", f"color=c=0x{hexc}:s={W}x{H}:r={FPS}:d={DURATION}",
+        "-f", "lavfi", "-i", colour_source(job.background_hex, DURATION),
         "-loop", "1", "-framerate", str(FPS), "-t", str(DURATION), "-i", str(png),
         "-i", str(job.music),
         "-filter_complex", vf, "-map", "[v]", "-map", "[a]",
@@ -159,11 +153,8 @@ def job_from_config(date: str, music: Path, out: Path, colour: str | None, layou
     author = next((a for a in authors if a["id"] == entry["author_id"]), None)
     if author is None:
         raise RenderError("text", f"author '{entry['author_id']}' not in authors.yaml")
-    names = {c["name"]: c["hex"] for c in styles["colours"]}
-    pick = colour or styles["defaults"]["colour"]
-    hexc = names.get(pick, pick)
-    if not HEX.fullmatch(hexc):
-        raise RenderError("background", f"colour '{pick}' is not a list name or #RRGGBB")
+    hexc = resolve_colour(colour or entry.get("background") or styles["defaults"]["colour"],
+                          styles)  # fmt: skip
     texts = Texts(entry["quote"], author["name_ta"], entry["translation_en"], entry["meaning"])
     lay = layout or entry.get("layout") or styles["defaults"]["layout"]
     return RenderJob(texts, lay, hexc, music, out), styles

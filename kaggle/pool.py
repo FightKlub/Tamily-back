@@ -5,13 +5,17 @@ whatever is missing in ONE batch Kaggle run. A track is used by one Short only: 
 it; the caller (Phase 4 Publish) records its prompt + seed in history.json, so the planner never
 makes that pair again.
 
-In Phase 2 the pool lives in a local folder (`music_pool.json` + WAVs); Phase 3 moves it to the
-private Supabase bucket with the same JSON shape.
+Phase 3: the pool lives in the private Supabase bucket (tools/storage.py):
+`pool/music_pool.json` + `pool/<mood>/<track_id>.wav` (+ `pool/pending.json`). `--local DIR`
+uses a folder with the same layout instead (tests, offline). Kaggle downloads go to `--work`.
 
-    uv run python -m kaggle.pool status --dir runs/pool
-    uv run python -m kaggle.pool refill --dir runs/pool [--limit 3] [--simulate music_error]
+    uv run python -m kaggle.pool status [--local DIR]
+    uv run python -m kaggle.pool refill [--local DIR] [--limit 3] [--simulate music_error]
+    uv run python -m kaggle.pool take --mood calm --date 2026-12-20 [--local DIR]
+    uv run python -m kaggle.pool remove --id calm-67f11bd9 [--local DIR]
+    uv run python -m kaggle.pool upload-local --from runs/pool      (one-off, Phase 2 tracks)
 
-A refill that did not finish cleanly leaves `<dir>/pending.json`; the next refill first collects
+A refill that did not finish cleanly leaves `pool/pending.json`; the next refill first collects
 that batch if Kaggle finished it later (a late run is not wasted). A batch still QUEUED by then
 is treated as stuck (seen 13 Dec: hours in the queue while a fresh push started at once) and is
 replaced.
@@ -22,7 +26,6 @@ from __future__ import annotations
 import argparse
 import json
 import secrets
-import shutil
 import sys
 import time
 from collections import Counter
@@ -32,10 +35,21 @@ from kaggle.jobs import make_batch
 from kaggle.manifest import MusicJobError
 from kaggle.run_job import BatchEmptyError
 from kaggle.settings import load_settings
-from tools.validate_config import DEFAULT_CONFIG, load_yaml_text
+from tools.storage import (
+    POOL,
+    Storage,
+    StorageError,
+    connect,
+    entry_prefix,
+    get_json,
+    put_file,
+    put_json,
+)
+from tools.validate_config import DEFAULT_CONFIG, ROOT, load_yaml_text
 
-POOL_FILE = "music_pool.json"
-PENDING_FILE = "pending.json"  # a pushed batch that had not finished when we stopped waiting
+POOL_FILE = f"{POOL}/music_pool.json"
+PENDING_FILE = f"{POOL}/pending.json"  # a pushed batch not finished when we stopped waiting
+DEFAULT_WORK = ROOT / "runs" / "pool-work"  # Kaggle downloads (local scratch, gitignored)
 
 
 def load_moods(config_dir: Path = DEFAULT_CONFIG) -> dict[str, str]:
@@ -48,18 +62,12 @@ def load_history(config_dir: Path = DEFAULT_CONFIG) -> list[dict]:
     return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else []
 
 
-def load_pool(folder: Path) -> dict:
-    p = folder / POOL_FILE
-    if not p.is_file():
-        return {"tracks": []}
-    return json.loads(p.read_text(encoding="utf-8"))
+def load_pool(store: Storage) -> dict:
+    return get_json(store, POOL_FILE, default={"tracks": []})
 
 
-def save_pool(pool: dict, folder: Path) -> Path:
-    folder.mkdir(parents=True, exist_ok=True)
-    p = folder / POOL_FILE
-    p.write_text(json.dumps(pool, indent=2, ensure_ascii=False), encoding="utf-8")
-    return p
+def save_pool(pool: dict, store: Storage) -> None:
+    put_json(store, POOL_FILE, pool)
 
 
 def stock(pool: dict) -> Counter:
@@ -97,8 +105,8 @@ def plan_refill(pool: dict, moods: dict[str, str], history: list[dict], per_mood
     return plan
 
 
-def add_tracks(pool: dict, plan: list[dict], good: dict[str, Path], folder: Path) -> list[dict]:
-    """Copy each good track into `<folder>/<mood>/<track_id>.wav` and list it in the pool."""
+def add_tracks(pool: dict, plan: list[dict], good: dict[str, Path], store: Storage) -> list[dict]:
+    """Upload each good track to `pool/<mood>/<track_id>.wav` and list it in the pool."""
     added, have = [], {t["id"] for t in pool["tracks"]}
     for t in plan:
         src = good.get(t["track_id"])
@@ -108,12 +116,11 @@ def add_tracks(pool: dict, plan: list[dict], good: dict[str, Path], folder: Path
         mf = src.parent / "manifest.json"
         if mf.is_file():
             seed = int(json.loads(mf.read_text(encoding="utf-8")).get("seed") or seed)
-        dst = folder / t["mood"] / f"{t['track_id']}.wav"
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+        dst = f"{POOL}/{t['mood']}/{t['track_id']}.wav"
+        put_file(store, dst, src)
+        made = t.get("made") or time.strftime("%Y-%m-%d")
         entry = {"id": t["track_id"], "mood": t["mood"], "prompt": t["music_prompt"],
-                 "seed": seed, "path": dst.relative_to(folder).as_posix(),
-                 "made": time.strftime("%Y-%m-%d")}  # fmt: skip
+                 "seed": seed, "path": dst, "made": made}  # fmt: skip
         pool["tracks"].append(entry)
         added.append(entry)
     return added
@@ -127,32 +134,64 @@ def take(pool: dict, mood: str) -> dict | None:
     return None
 
 
-def collect_pending(pool: dict, folder: Path, runner) -> list[str] | None:
+def take_for_entry(store: Storage, mood: str, date: str) -> dict | None:
+    """Take the oldest ready track of `mood` for one entry: its WAV is MOVED to
+    `entries/<date>/music.wav` and it leaves music_pool.json, so it is never offered again.
+    None if the mood is empty (caller starts a live Kaggle job). A listed track whose WAV is
+    missing is dropped and the next one is tried."""
+    pool = load_pool(store)
+    dst = f"{entry_prefix(date)}/music.wav"
+    while (t := take(pool, mood)) is not None:
+        try:
+            store.move(t["path"], dst)
+        except StorageError as e:
+            if e.status != 404:
+                raise
+            save_pool(pool, store)  # WAV gone: drop the stale listing
+            continue
+        save_pool(pool, store)
+        return {**t, "path": dst}
+    return None
+
+
+def remove(store: Storage, track_id: str) -> dict | None:
+    """Delete one pool track (e.g. the owner found it bad). Its prompt + seed stay unused."""
+    pool = load_pool(store)
+    for i, t in enumerate(pool["tracks"]):
+        if t["id"] == track_id:
+            pool["tracks"].pop(i)
+            store.delete([t["path"]])
+            save_pool(pool, store)
+            return t
+    return None
+
+
+def collect_pending(pool: dict, store: Storage, runner, work: Path) -> list[str] | None:
     """Add the tracks of a batch that finished after we stopped waiting (saves the pool).
     Returns the added ids, or None while that batch is still running on Kaggle."""
-    p = folder / PENDING_FILE
-    if not p.is_file():
+    pending = get_json(store, PENDING_FILE, default={})
+    if not pending:
         return []
-    pending = json.loads(p.read_text(encoding="utf-8"))
-    res = runner.collect_batch(pending["batch"], folder / pending["work"])
+    res = runner.collect_batch(pending["batch"], work / pending["batch"]["run_id"])
     if res is None:
         return None  # still running: pending.json stays, nothing new is pushed
     good, _bad = res
-    added = add_tracks(pool, pending["plan"], good, folder)
-    save_pool(pool, folder)
-    p.unlink()
+    added = add_tracks(pool, pending["plan"], good, store)
+    save_pool(pool, store)
+    store.delete([PENDING_FILE])
     return [a["id"] for a in added]
 
 
-def refill(folder: Path, limit: int | None = None, simulate: str | None = None,
-           job_runner=None, config_dir: Path = DEFAULT_CONFIG) -> dict:  # fmt: skip
+def refill(store: Storage, limit: int | None = None, simulate: str | None = None,
+           job_runner=None, config_dir: Path = DEFAULT_CONFIG,
+           work: Path = DEFAULT_WORK) -> dict:  # fmt: skip
     """Plan, run one batch on Kaggle, add the good tracks. Returns a short report."""
     from kaggle.run_job import MusicJob
 
     s = load_settings(config_dir)
-    pool = load_pool(folder)
+    pool = load_pool(store)
     runner = job_runner or MusicJob(s)
-    collected = collect_pending(pool, folder, runner)
+    collected = collect_pending(pool, store, runner, work)
     if collected is None:  # never stack a second batch on a running one (2 GPU slots only)
         return {"waiting": "an earlier batch is still running on Kaggle", "made": [],
                 "failed": {}, "stock": dict(stock(pool))}  # fmt: skip
@@ -166,46 +205,71 @@ def refill(folder: Path, limit: int | None = None, simulate: str | None = None,
     batch = make_batch(run_id, plan)
     # Written BEFORE the push: any failure after it (timeout, network, crash) leaves a batch that
     # Kaggle may still finish; the next refill collects it, or drops it if it never ran.
-    pending_file = folder / PENDING_FILE
-    folder.mkdir(parents=True, exist_ok=True)
-    pending_file.write_text(json.dumps({"batch": batch, "plan": plan, "work": f"work/{run_id}"},
-                                       ensure_ascii=False), encoding="utf-8")  # fmt: skip
+    put_json(store, PENDING_FILE, {"batch": batch, "plan": plan})
     try:
-        good, bad = runner.run_batch(batch, folder / "work" / run_id)
+        good, bad = runner.run_batch(batch, work / run_id)
     except BatchEmptyError:
-        pending_file.unlink(missing_ok=True)  # finished, nothing came out: nothing to collect
+        store.delete([PENDING_FILE])  # finished, nothing came out: nothing to collect
         raise
-    added = add_tracks(pool, plan, good, folder)
-    save_pool(pool, folder)
-    pending_file.unlink(missing_ok=True)
+    added = add_tracks(pool, plan, good, store)
+    save_pool(pool, store)
+    store.delete([PENDING_FILE])
     return {"run_id": run_id, "collected": collected, "made": [a["id"] for a in added],
             "failed": {k: f"[{e.stage}] {e.report[-300:]}" for k, e in bad.items()},
             "stock": dict(stock(pool))}  # fmt: skip
 
 
+def upload_local(store: Storage, folder: Path) -> list[str]:
+    """One-off: copy the Phase 2 pool (`<folder>/music_pool.json` + WAVs) into the store.
+    Tracks already listed in the store are skipped; prompt, seed and date are kept."""
+    local = json.loads((folder / "music_pool.json").read_text(encoding="utf-8"))
+    pool = load_pool(store)
+    plan = [{"track_id": t["id"], "mood": t["mood"], "music_prompt": t["prompt"],
+             "seed": t["seed"], "made": t.get("made")} for t in local["tracks"]]  # fmt: skip
+    good = {t["id"]: folder / t["path"] for t in local["tracks"]}
+    added = add_tracks(pool, plan, good, store)
+    save_pool(pool, store)
+    return [a["id"] for a in added]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Music mood pool")
+    ap.add_argument("--local", type=Path, help="use this folder instead of the Supabase bucket")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    st = sub.add_parser("status")
-    st.add_argument("--dir", type=Path, required=True)
+    sub.add_parser("status")
     rf = sub.add_parser("refill")
-    rf.add_argument("--dir", type=Path, required=True)
     rf.add_argument("--limit", type=int)
     rf.add_argument("--simulate", choices=["no_gpu", "music_error"])
+    rf.add_argument("--work", type=Path, default=DEFAULT_WORK)
+    tk = sub.add_parser("take")
+    tk.add_argument("--mood", required=True)
+    tk.add_argument("--date", required=True)
+    rm = sub.add_parser("remove")
+    rm.add_argument("--id", required=True)
+    up = sub.add_parser("upload-local")
+    up.add_argument("--from", dest="src", type=Path, required=True)
     a = ap.parse_args(argv)
-    if a.cmd == "status":
-        moods, pool = load_moods(), load_pool(a.dir)
-        per = load_settings().pool_per_mood
-        have = stock(pool)
-        print(json.dumps({m: f"{have[m]}/{per}" for m in moods}, indent=2))
-        return 0
     try:
-        report = refill(a.dir, a.limit, a.simulate)
-    except MusicJobError as e:
+        store = connect(a.local)
+        if a.cmd == "status":
+            moods, pool = load_moods(), load_pool(store)
+            per = load_settings().pool_per_mood
+            have = stock(pool)
+            print(json.dumps({m: f"{have[m]}/{per}" for m in moods}, indent=2))
+            return 0
+        if a.cmd == "take":
+            out = take_for_entry(store, a.mood, a.date)
+        elif a.cmd == "remove":
+            out = remove(store, a.id)
+        elif a.cmd == "upload-local":
+            out = {"uploaded": upload_local(store, a.src), "stock": dict(stock(load_pool(store)))}
+        else:
+            out = refill(store, a.limit, a.simulate, work=a.work)
+    except (MusicJobError, StorageError) as e:
         print(json.dumps(e.as_event(), ensure_ascii=False))
         return 1
-    print(json.dumps(report, indent=2, ensure_ascii=False))
-    return 0
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    return 0 if out is not None else 1
 
 
 if __name__ == "__main__":
