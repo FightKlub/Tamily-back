@@ -4,10 +4,11 @@ the Supabase status table (same event shape)."""
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -68,6 +69,37 @@ class Reporter:
         self.sink.emit({"run": self.run, "group": group, "stage": stage, "status": status,
                         "at": _now(), **extra})  # fmt: skip
 
+    def relay(self, ev: dict) -> None:
+        """A Kaggle notebook step event (kaggle/run_job.py parse_events) -> group 'assets'."""
+        from kaggle.run_job import relay_stage
+
+        extra = {}
+        if ev.get("error"):
+            extra = {"error": ev["error"], "log_tail": ev["error"],
+                     **explain(ev["error"], self.errors)}  # fmt: skip
+        self.emit("assets", relay_stage(ev), ev["status"], **extra)
+
+    @contextlib.contextmanager
+    def step(self, group: str, stage: str) -> Iterator[dict]:
+        """`with reporter.step("assets", "push") as out:` - running, then done / failed; set
+        out["status"] / out["note"] inside to report e.g. waiting or fallback."""
+        started, out = _now(), {}
+        self.emit(group, stage, "running", started=started)
+        try:
+            yield out
+        except Exception as e:
+            detail = getattr(e, "detail", None) or getattr(e, "report", None) or str(e)
+            tail = "\n".join(traceback.format_exc().strip().splitlines()[-40:])
+            self.emit(group, stage, "failed", started=started, ended=_now(), error=detail,
+                      log_tail=tail, **explain(f"{detail}\n{tail}", self.errors))  # fmt: skip
+            raise
+        extra = {"note": out["note"]} if out.get("note") else {}
+        status = out.get("status", "done")
+        if status in ("failed", "fallback") and extra:
+            extra.update(explain(extra["note"], self.errors))
+        self.emit(group, stage, status, started=started,
+                  ended=None if status == "waiting" else _now(), **extra)  # fmt: skip
+
     def wrap(self, group: str, stage: str, fn: Callable[[dict], dict]) -> Callable[[dict], dict]:
         @functools.wraps(fn)
         def node(state: dict) -> dict:
@@ -84,6 +116,8 @@ class Reporter:
             out = dict(out)
             status = out.pop(STATUS_KEY, "done")
             extra = {"note": out.pop("_note")} if "_note" in out else {}
+            if status in ("failed", "fallback") and extra:
+                extra.update(explain(extra["note"], self.errors))  # known cause + fix
             self.emit(group, stage, status, started=started, ended=_now(), **extra)
             return out
 

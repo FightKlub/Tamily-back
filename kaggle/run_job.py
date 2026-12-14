@@ -67,6 +67,50 @@ def _tail(r: Result, n: int = 20) -> str:
     return "\n".join((r.stderr or r.stdout).strip().splitlines()[-n:])
 
 
+EVENT_PREFIX = "TAMILY_EVENT "  # printed by kaggle/music/main.py, one per notebook step
+EVENT_STATUS = {"running", "done", "failed"}
+
+
+def log_text(raw: str) -> str:
+    """A Kaggle log is a JSON list of {stream_name, time, data}; live output may be plain text."""
+    try:
+        items = json.loads(raw)
+    except ValueError:
+        return raw
+    if isinstance(items, list):
+        return "".join(str(i.get("data", "")) for i in items if isinstance(i, dict))
+    return raw
+
+
+def _valid_event(ev) -> bool:
+    return (
+        isinstance(ev, dict)
+        and isinstance(ev.get("n"), int)
+        and isinstance(ev.get("stage"), str)
+        and ev.get("status") in EVENT_STATUS
+    )
+
+
+def parse_events(raw: str) -> list[dict]:
+    """The notebook's step events in a log, in order; anything malformed is skipped."""
+    text, dec, out = log_text(raw), json.JSONDecoder(), []
+    pos = text.find(EVENT_PREFIX)
+    while pos != -1:
+        try:
+            ev, _ = dec.raw_decode(text, pos + len(EVENT_PREFIX))
+        except ValueError:
+            ev = None
+        if _valid_event(ev):
+            out.append(ev)
+        pos = text.find(EVENT_PREFIX, pos + 1)
+    return out
+
+
+def relay_stage(ev: dict) -> str:
+    """Status-table stage name: kaggle:<step>[:<track>] (kept apart from the runner's stages)."""
+    return f"kaggle:{ev['stage']}" + (f":{ev['track']}" if ev.get("track") else "")
+
+
 def kernel_state(text: str) -> str:
     """Map `kaggle kernels status` output to queued/running/complete/error/cancelled/unknown."""
     t = text.lower()
@@ -81,8 +125,36 @@ def kernel_state(text: str) -> str:
 class MusicJob:
     def __init__(self, settings: KaggleSettings, runner: Runner = cli_runner,
                  sleep: Callable[[float], None] = time.sleep,
-                 clock: Callable[[], float] = time.monotonic):  # fmt: skip
+                 clock: Callable[[], float] = time.monotonic,
+                 on_event: Callable[[dict], None] | None = None):  # fmt: skip
         self.s, self.run_cli, self.sleep, self.clock = settings, runner, sleep, clock
+        self.on_event = on_event  # Phase 6: notebook step events -> status table
+        self._seen: set[int] = set()
+
+    # status relay (Phase 6) ---------------------------------------------------------
+    def _relay(self, raw: str) -> None:
+        if not self.on_event:
+            return
+        for ev in parse_events(raw):
+            if ev["n"] in self._seen:
+                continue
+            self._seen.add(ev["n"])
+            try:
+                self.on_event(ev)
+            except Exception as e:  # noqa: BLE001  (a status problem never stops the music)
+                print(f"status relay failed: {e}", file=sys.stderr)
+
+    def relay_live(self) -> None:
+        """New step events from the running notebook (Kaggle may only show them at the end)."""
+        if self.on_event:
+            r = self.run_cli(["kernels", "logs", f"{self.s.username}/{self.s.music_kernel}"])
+            if r.returncode == 0:
+                self._relay(r.stdout)
+
+    def relay_file(self, out: Path) -> None:
+        """Every step event from the downloaded log (catches what the live log missed)."""
+        for p in sorted(Path(out).glob("*.log")):
+            self._relay(p.read_text(encoding="utf-8", errors="replace"))
 
     def _cli(self, stage: str, args: list[str]) -> Result:
         r = self.run_cli(args)
@@ -96,6 +168,7 @@ class MusicJob:
     # 1: push kernel with the job embedded ------------------------------------------
     def push_kernel(self, job: dict, work: Path) -> None:
         write_job(job, work)  # local record of what was sent
+        self._seen = set()  # a new kernel run numbers its events from 1 again
         kdir = build(work / "kernel", self.s, job)
         args = ["kernels", "push", "-p", str(kdir)]
         for attempt in range(1, PUSH_RETRIES + 1):  # a dropped connection must not fail the Short
@@ -128,6 +201,8 @@ class MusicJob:
             else:
                 misses = 0
                 last = kernel_state(r.stdout)
+                if last == "running":
+                    self.relay_live()
                 if last in ("complete", "error", "cancelled"):
                     return
         raise MusicJobError(
@@ -144,6 +219,7 @@ class MusicJob:
         out.mkdir(parents=True, exist_ok=True)
         ref = f"{self.s.username}/{self.s.music_kernel}"
         self._cli("download", ["kernels", "output", ref, "-p", str(out), "-o"])
+        self.relay_file(out)
         return out
 
     def fetch(self, work: Path, run_id: str) -> Path:

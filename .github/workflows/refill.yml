@@ -45,3 +45,6 @@ jobs:
 
       - name: Delete Storage entries older than 7 days
         run: uv run --no-sync python -m tools.storage cleanup
+
+      - name: Delete status runs older than 30 days
+        run: uv run --no-sync python -m agent.status_db cleanup

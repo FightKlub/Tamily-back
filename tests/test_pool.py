@@ -313,7 +313,7 @@ def test_push_failure_keeps_pending_and_quiet_cli_exits_0(tmp_path, monkeypatch,
     import kaggle.run_job as rj
 
     runner = FakeRunner(timeout=True)
-    monkeypatch.setattr(rj, "MusicJob", lambda s: runner)
+    monkeypatch.setattr(rj, "MusicJob", lambda s, **kw: runner)
     local = tmp_path / "bucket"
     args = ["--local", str(local), "refill", "--limit", "1", "--no-wait",
             "--work", str(tmp_path / "work")]  # fmt: skip

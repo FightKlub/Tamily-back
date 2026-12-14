@@ -130,6 +130,8 @@ def upload_text(plan: Plan, author_en: str, llm: LLM, settings: AgentSettings,
     """Returns (upload.txt text, used_fallback, problems)."""
     if simulate == "llm_down":
         answer, problems = None, ["simulated Gemini outage"]
+    elif simulate == "llm_429":  # a KNOWN error (errors.yaml "429"): Phase 6 cause + fix test
+        answer, problems = None, ["Gemini HTTP 429 RESOURCE_EXHAUSTED (simulated)"]
     else:
         answer, problems = ask(llm, upload_prompt(plan, author_en), UPLOAD_SCHEMA, "upload_text",
                                settings.llm_attempts,

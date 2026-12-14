@@ -19,7 +19,7 @@ on:
         description: "Forced failure for tests (none = normal run)"
         type: choice
         options: [none, director_invalid, critic_render, critic_render_once, critic_asset,
-                  critic_asset_once, llm_down]
+                  critic_asset_once, llm_down, llm_429, unknown_error]
         default: none
       test:
         description: "Test run on the 2099-01-01 trial entry (history row recorded as discarded)"

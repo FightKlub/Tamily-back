@@ -31,8 +31,7 @@ here with a date. Never decide silently.
 - [x] Which Gemini model + current free-tier limits (→ §5 2026-12-14: model in config/agent.yaml, picked by live test).
 - [x] **Kaggle token format** (→ §5: new single API token): new single API token (`KAGGLE_API_TOKEN`) vs legacy
       username + key. Check in Phase 0 against the owner's token type.
-- [ ] **Kaggle → status events:** don't put the Supabase secret key in Kaggle. Proposal: a small
-      status-ingest Edge Function with its own token (Phase 6).
+- [x] **Kaggle → status events** (→ §5 2026-12-14: the runner relays them; no key in Kaggle).
 
 ## 4. Environment facts
 - Owner's Windows PC: Python 3.13.1, Node 22.14, npm 10.9, uv 0.11.6, Pillow 13.0.
@@ -196,3 +195,9 @@ here with a date. Never decide silently.
 - 2026-12-14 — **Owner decided:** ask GitHub Support to lift the billing lock without a payment
   (Free plan, free minutes only). **Tamily-back stays public** (no secrets in it; public repos
   get free standard runners once the lock is gone). Phase 5 live tests wait for the unlock.
+- 2026-12-14 — **Owner decided (Phase 6):** (1) Kaggle steps print one event line each to the
+  notebook log; the runner waiting on Kaggle reads the log while polling and **relays** the events
+  to Supabase — no key of any kind in Kaggle. (2) **Stalled is computed when read**: a view shows
+  a `running` stage as `stalled` when its heartbeat is over 3 min old (no schedule needed).
+  (3) Pool refills show as their own runs (`kind = 'refill'`). (4) Runs + events are kept
+  **30 days**; the nightly cleanup deletes older ones.

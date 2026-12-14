@@ -137,6 +137,8 @@ def build_graph(deps: Deps, reporter: Reporter):
         out = deps.workdir / "short.mp4"
         job = render_tool.RenderJob(plan.texts(), plan.layout, plan.colour_hex,
                                     Path(state["music_file"]), out)  # fmt: skip
+        if state.get("simulate") == "unknown_error":  # Phase 6: no errors.yaml match -> log tail
+            raise RuntimeError("simulated unexpected failure in render (no known cause)")
         deps.render(job, styles)
         return {"video": str(out)}
 

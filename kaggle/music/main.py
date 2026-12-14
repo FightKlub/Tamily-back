@@ -50,6 +50,23 @@ ACESTEP_DEPS = (  # imports reached by acestep.handler/inference (checked 2026-1
 DIT_MODEL = "acestep-v15-turbo"  # MIT; planner LM deliberately not loaded (licence)
 
 
+# ---------------------------------------------------------------- status events (Phase 6)
+# One line per step on stdout; the runner waiting on Kaggle reads the log and relays them to the
+# status table (owner 2026-12-14: no key of any kind in Kaggle).
+EVENT_PREFIX = "TAMILY_EVENT "
+_event_n = 0
+
+
+def emit(stage: str, status: str, track: str | None = None, error: str | None = None) -> None:
+    global _event_n
+    _event_n += 1
+    ev = {"n": _event_n, "stage": stage, "status": status, "track": track,
+          "t": round(time.time(), 1)}  # fmt: skip
+    if error:
+        ev["error"] = str(error)[-1500:]
+    print(EVENT_PREFIX + json.dumps(ev, ensure_ascii=False), flush=True)
+
+
 # ---------------------------------------------------------------- manifest
 
 
@@ -195,6 +212,8 @@ def acestep_generate(prompt: str, seed: int, seconds: float, out_dir: Path) -> P
 def run(job: dict, out_dir: Path, gpu_check=real_gpu_check, generate=acestep_generate) -> dict:
     """Run every step; always returns (and writes) a manifest."""
     m = new_manifest(str(job.get("run_id", "unknown")))
+    track = job.get("track_id")  # set in a batch: events name the track
+    in_batch = track is not None
     t0 = time.time()
     try:
         prompt, seconds = job["music_prompt"], float(job["gen_seconds"])
@@ -205,14 +224,21 @@ def run(job: dict, out_dir: Path, gpu_check=real_gpu_check, generate=acestep_gen
     except (KeyError, TypeError, ValueError) as e:
         return _finish(_fail(m, "job", f"bad job.json: {e!r}"), out_dir, t0)
 
+    if not in_batch:  # a batch checks the GPU once for all tracks
+        emit("gpu_check", "running")
     try:
         if simulate == "no_gpu":
             raise RuntimeError("simulated: no GPU")
         m["gpu"], m["steps"]["gpu"] = gpu_check(), "ok"
     except Exception as e:  # noqa: BLE001
+        if not in_batch:
+            emit("gpu_check", "failed", error=e)
         return _finish(_fail(m, "gpu", f"{e}"), out_dir, t0)
+    if not in_batch:
+        emit("gpu_check", "done")
 
     raw, last_err = None, ""
+    emit("music_gen", "running", track)
     for attempt in (1, 2):  # retry once with the next seed
         m["attempts"] = attempt
         try:
@@ -226,26 +252,35 @@ def run(job: dict, out_dir: Path, gpu_check=real_gpu_check, generate=acestep_gen
         except Exception:  # noqa: BLE001
             last_err = traceback.format_exc()
     if raw is None:
+        emit("music_gen", "failed", track, last_err)
         return _finish(_fail(m, "music_gen", last_err), out_dir, t0)
     m["steps"]["music_gen"] = "ok"
+    emit("music_gen", "done", track)
 
+    emit("audio_fx", "running", track)
     try:
         music = process(Path(raw), out_dir / "music.wav", speed=speed, target_lufs=lufs)
         m["steps"]["audio_fx"], m["output"] = "ok", music.name
     except Exception as e:  # noqa: BLE001  (ffprobe missing/timeout, bad loudnorm JSON, ...)
         detail = str(e) if isinstance(e, AudioFxError) else traceback.format_exc()
+        emit("audio_fx", "failed", track, detail)
         return _finish(_fail(m, "audio_fx", detail), out_dir, t0)
+    emit("audio_fx", "done", track)
 
+    emit("validate", "running", track)
     try:
         flags = validate(music, target_lufs=lufs)
     except Exception as e:  # noqa: BLE001
         detail = str(e) if isinstance(e, AudioFxError) else traceback.format_exc()
+        emit("validate", "failed", track, detail)
         return _finish(_fail(m, "validate", detail), out_dir, t0)
     m["flags"] = flags
     bad = [k for k in ("length_ok", "not_silent", "loudness_ok") if not flags[k]]
     if bad:
+        emit("validate", "failed", track, f"checks failed: {', '.join(bad)}")
         return _finish(_fail(m, "validate", f"checks failed: {', '.join(bad)}"), out_dir, t0)
     m["steps"]["validate"], m["ok"] = "ok", True
+    emit("validate", "done", track)
     return _finish(m, out_dir, t0)
 
 
@@ -260,10 +295,13 @@ def run_batch(batch: dict, out_dir: Path, gpu_check=real_gpu_check,
     summary: dict = {"run_id": str(batch.get("run_id", "unknown")), "tracks": [], "gpu": None}
     tracks = batch.get("tracks") or []
     gpu_info, gpu_err = None, None
+    emit("gpu_check", "running")
     try:
         gpu_info = gpu_check()
+        emit("gpu_check", "done")
     except Exception as e:  # noqa: BLE001
         gpu_err = str(e)
+        emit("gpu_check", "failed", error=gpu_err)
     summary["gpu"] = gpu_info
 
     def cached_gpu() -> dict:
@@ -278,7 +316,8 @@ def run_batch(batch: dict, out_dir: Path, gpu_check=real_gpu_check,
                                       "error": "bad track_id"})  # fmt: skip
             continue
         try:  # one track must never take the whole batch (and batch.json) down
-            m = run({**t, "run_id": tid}, out_dir / tid, gpu_check=cached_gpu, generate=generate)
+            m = run({**t, "run_id": tid, "track_id": tid}, out_dir / tid, gpu_check=cached_gpu,
+                    generate=generate)  # fmt: skip
         except Exception:  # noqa: BLE001
             m = _fail(new_manifest(tid), "music_gen", traceback.format_exc())
             write_manifest(m, out_dir / tid)

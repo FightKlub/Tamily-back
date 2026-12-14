@@ -272,3 +272,17 @@ def test_regenerate_fresh_changes_colour(agent_cfg, tmp_path):
     hist = json.loads((agent_cfg / "history.json").read_text("utf-8"))
     assert {h["music_track"]: (h["status"], h["background"]) for h in hist}["calm-0"] == \
         ("discarded", "#C8963E")  # fmt: skip
+
+
+# ---------------------------------------------------------------- Phase 6: error simulations
+
+
+def test_simulated_429_is_a_known_cause(agent_cfg, tmp_path):
+    state, events, *_ = _run(agent_cfg, tmp_path, simulate="llm_429")
+    ev = next(e for e in events if e["stage"] == "upload_text" and e["status"] == "fallback")
+    assert "rate limit" in ev["cause"] and ev["fix"] and state["published"]
+
+
+def test_simulated_unknown_error_has_log_tail_only(agent_cfg, tmp_path):
+    with pytest.raises(RuntimeError):
+        _run(agent_cfg, tmp_path, simulate="unknown_error")

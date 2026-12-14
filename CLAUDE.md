@@ -79,6 +79,9 @@ the website (FightKlub/Tamily-Front), presses Create, downloads the MP4 + upload
   via `python -m tools.trial_entry`), `refill.yml` (02:30 IST + after Create;
   `kaggle.pool refill --no-wait --quiet`, then Storage cleanup). History rows go to main via
   `scripts/push_history.sh` (`python -m agent.history apply`).
+- Status (Phase 6): `agent.run --status auto|db|file` writes runs + stages to Supabase
+  (`run_status` / `stage_status` views; stalled = no heartbeat 3 min); `python -m
+  agent.status_db cleanup` (30 days). Kaggle steps print `TAMILY_EVENT {...}`; the runner relays.
 - Not installed yet: ffmpeg (Windows), tesseract, gh, supabase CLI (decisions.md §4).
 - Fill in exact commands as they become real. Keep this file < 200 lines.
 

@@ -77,6 +77,7 @@ def test_nightly_refill_at_0230_ist():
 def test_refill_never_waits_and_never_fails_on_kaggle():
     runs = " ".join(s.get("run", "") for s in steps(load("refill.yml")))
     assert "refill --no-wait --quiet" in runs and "tools.storage cleanup" in runs
+    assert "agent.status_db cleanup" in runs  # Phase 6: status rows kept 30 days
 
 
 def test_create_inputs_match_the_agent():

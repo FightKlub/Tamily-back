@@ -10,6 +10,7 @@ Supabase). Render + Critic need ffmpeg, tesseract and Pillow with raqm: run in W
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 import time
@@ -19,12 +20,13 @@ from agent.events import JsonlSink, Reporter, load_errors
 from agent.graph import Deps, run
 from agent.llm import FakeLLM, GeminiLLM, load_gemini_key
 from agent.state import load_agent_settings
+from agent.status_db import Heartbeat, SupabaseSink, TeeSink, actions_url, close_status, open_status
 from tools import assets as asset_store
 from tools.storage import connect, put_file
 from tools.validate_config import DEFAULT_CONFIG, ROOT
 
 SIMULATIONS = ("director_invalid", "critic_render", "critic_render_once", "critic_asset",
-               "critic_asset_once", "llm_down")  # fmt: skip
+               "critic_asset_once", "llm_down", "llm_429", "unknown_error")  # fmt: skip
 
 
 def live_kaggle(store, reporter: Reporter, work: Path, styles: dict):
@@ -39,7 +41,8 @@ def live_kaggle(store, reporter: Reporter, work: Path, styles: dict):
                       note=f"no ready '{mood}' track: waiting for Kaggle")  # fmt: skip
         prompt = styles["music_moods"][mood]
         run_id = time.strftime(f"live-{date}-%H%M%S")
-        wav = MusicJob(load_settings()).run(make_job(run_id, prompt), work / run_id)
+        job_runner = MusicJob(load_settings(), on_event=reporter.relay)  # notebook steps
+        wav = job_runner.run(make_job(run_id, prompt), work / run_id)
         seed = json.loads((wav.parent / "manifest.json").read_text(encoding="utf-8"))["seed"]
         put_file(store, asset_store.music_path(date), wav)
         reporter.emit("assets", "music_gen", "done")
@@ -67,11 +70,17 @@ def main(argv: list[str] | None = None) -> int:
         help="also write this run's history rows here (Actions pushes them)",
     )
     ap.add_argument("--run-dir", type=Path, help="work folder (default runs/<date>-<time>)")
+    ap.add_argument("--status", choices=["auto", "db", "file"], default="auto",
+                    help="db = Supabase status table + events.jsonl; file = events.jsonl only; "
+                    "auto = db when a Supabase key is available")  # fmt: skip
     a = ap.parse_args(argv)
 
     run_id = time.strftime(f"{a.date}-%H%M%S")
     work = a.run_dir or ROOT / "runs" / run_id
-    sink = JsonlSink(work / "events.jsonl")
+    jsonl = JsonlSink(work / "events.jsonl")
+    status = "file" if a.status == "auto" and a.local else a.status  # --local: offline run
+    db, db_run = open_status(status, run_id, "short", a.date, a.mode)
+    sink = TeeSink(jsonl, SupabaseSink(db, db_run, actions_url())) if db else jsonl
     reporter = Reporter(sink, run_id, load_errors(a.config))
     settings = load_agent_settings(a.config)
     llm = FakeLLM(FAKE_ANSWERS) if a.fake_llm else GeminiLLM(load_gemini_key(), settings.models)
@@ -79,12 +88,22 @@ def main(argv: list[str] | None = None) -> int:
     deps = Deps(store=store, llm=llm, live_job=lambda m, d: None, workdir=work,
                 config_dir=a.config, settings=settings)  # fmt: skip
     deps.live_job = live_kaggle(store, reporter, work / "kaggle", deps.styles)
-    state = run(a.date, deps, reporter, a.mode, a.simulate)
+    beat = Heartbeat(db, db_run) if db else contextlib.nullcontext()
+    try:
+        with beat:
+            state = run(a.date, deps, reporter, a.mode, a.simulate)
+    except BaseException as e:
+        close_status(db, db_run, "failed", note=f"{type(e).__name__}: {e}")
+        raise
+    stopped = state.get("stopped")
+    close_status(db, db_run, "failed" if stopped else "done", bool(state.get("flagged")),
+                 f"stopped: {stopped}" if stopped else None)  # fmt: skip
     summary = {k: state.get(k) for k in ("stopped", "flagged", "upload_fallback", "published")}
     summary["plan"] = {k: (state.get("plan") or {}).get(k) for k in ("mood", "colour", "layout",
                                                                      "picked_by")}  # fmt: skip
     summary["track"] = (state.get("assets") or {}).get("track")
     summary["events"] = str(work / "events.jsonl")
+    summary["status_run"] = db_run
     if a.history_out and state.get("history_rows"):
         from agent.history import write_rows
 

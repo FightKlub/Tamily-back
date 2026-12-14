@@ -214,15 +214,23 @@ def collect_pending(pool: dict, store: Storage, runner, work: Path) -> list[str]
 
 def refill(store: Storage, limit: int | None = None, simulate: str | None = None,
            job_runner=None, config_dir: Path = DEFAULT_CONFIG,
-           work: Path = DEFAULT_WORK, wait: bool = True) -> dict:  # fmt: skip
+           work: Path = DEFAULT_WORK, wait: bool = True, reporter=None) -> dict:  # fmt: skip
     """Plan, run one batch on Kaggle, add the good tracks. Returns a short report.
-    wait=False: push the batch and return; a later refill collects it."""
+    wait=False: push the batch and return; a later refill collects it.
+    reporter (Phase 6): stages collect / push or music_batch + the notebook's own steps."""
+    from agent.events import ListSink, Reporter
     from kaggle.run_job import MusicJob
 
+    rep = reporter or Reporter(ListSink(), "refill")
     s = load_settings(config_dir)
     pool = load_pool(store)
-    runner = job_runner or MusicJob(s)
-    collected = collect_pending(pool, store, runner, work)
+    runner = job_runner or MusicJob(s, on_event=rep.relay)
+    with rep.step("assets", "collect") as st:
+        collected = collect_pending(pool, store, runner, work)
+        if collected is None:
+            st["note"] = "an earlier batch is still running on Kaggle: nothing new pushed"
+        elif collected:
+            st["note"] = f"collected {len(collected)} finished track(s)"
     if collected is None:  # never stack a second batch on a running one (2 GPU slots only)
         return {"waiting": "an earlier batch is still running on Kaggle", "made": [],
                 "failed": {}, "stock": dict(stock(pool))}  # fmt: skip
@@ -239,14 +247,18 @@ def refill(store: Storage, limit: int | None = None, simulate: str | None = None
     put_json(store, PENDING_FILE, {"batch": batch, "plan": plan, "no_wait": not wait,
                                    "pushed_at": _now().isoformat(timespec="seconds")})  # fmt: skip
     if not wait:
-        runner.push_kernel(batch, work / run_id)  # a failure keeps pending: checked next time
+        with rep.step("assets", "push") as st:
+            runner.push_kernel(batch, work / run_id)  # a failure keeps pending: checked later
+            st["note"] = f"pushed {len(plan)} track(s); the next refill collects them"
         return {"run_id": run_id, "collected": collected, "pushed": [t["track_id"] for t in plan],
                 "made": [], "failed": {}, "stock": dict(stock(pool))}  # fmt: skip
-    try:
-        good, bad = runner.run_batch(batch, work / run_id)
-    except BatchEmptyError:
-        store.delete([PENDING_FILE])  # finished, nothing came out: nothing to collect
-        raise
+    with rep.step("assets", "music_batch") as st:
+        try:
+            good, bad = runner.run_batch(batch, work / run_id)
+        except BatchEmptyError:
+            store.delete([PENDING_FILE])  # finished, nothing came out: nothing to collect
+            raise
+        st["note"] = f"{len(good)} of {len(plan)} track(s) made"
     added = add_tracks(pool, plan, good, store)
     save_pool(pool, store)
     store.delete([PENDING_FILE])
@@ -266,6 +278,31 @@ def upload_local(store: Storage, folder: Path) -> list[str]:
     added = add_tracks(pool, plan, good, store)
     save_pool(pool, store)
     return [a["id"] for a in added]
+
+
+def refill_with_status(store: Storage, a) -> dict:
+    """The refill as a run of kind 'refill' in the status table (Phase 6)."""
+    import contextlib
+
+    from agent.events import JsonlSink, Reporter, load_errors
+    from agent.status_db import Heartbeat, SupabaseSink, TeeSink, close_status, open_status
+
+    run_key = time.strftime("refill-%Y%m%d-%H%M%S")
+    jsonl = JsonlSink(Path(a.work) / "status" / f"{run_key}.jsonl")
+    db, db_run = open_status("file" if a.local else "auto", run_key, "refill")
+    sink = TeeSink(jsonl, SupabaseSink(db, db_run)) if db else jsonl
+    reporter = Reporter(sink, run_key, load_errors())
+    try:
+        with Heartbeat(db, db_run) if db else contextlib.nullcontext():
+            out = refill(store, a.limit, a.simulate, work=a.work, wait=not a.no_wait,
+                         reporter=reporter)  # fmt: skip
+    except BaseException as e:
+        close_status(db, db_run, "failed", note=f"{type(e).__name__}: {e}"[:500])
+        raise
+    note = out.get("waiting") or (f"pushed {len(out['pushed'])}" if out.get("pushed") else
+                                  f"made {len(out.get('made', []))}")  # fmt: skip
+    close_status(db, db_run, "done", note=note)
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -303,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "upload-local":
             out = {"uploaded": upload_local(store, a.src), "stock": dict(stock(load_pool(store)))}
         else:
-            out = refill(store, a.limit, a.simulate, work=a.work, wait=not a.no_wait)
+            out = refill_with_status(store, a)
     except (MusicJobError, StorageError) as e:
         print(json.dumps(e.as_event(), ensure_ascii=False))
         quiet = a.cmd == "refill" and a.quiet and isinstance(e, MusicJobError)
