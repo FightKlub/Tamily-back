@@ -112,5 +112,13 @@ Plus Kaggle relay: a real refill (`--limit 1`) in WSL → its run shows the note
   the run and its open stage show **stalled** (3 min 20 s after the kill; worst case is 3 min
   30 s = 3 min threshold + 30 s heartbeat).
   The consumed track reflective-3cbb1dd8 recorded in history.json as discarded.
+- Kaggle relay live: refill run 8 was cut off by a PC internet outage (DNS failed for Kaggle +
+  Supabase): status writes failed quietly, the run went on and failed cleanly; its stage shows
+  stalled (true: the runner lost contact). Its batch then sat QUEUED 40+ min; refill run 9
+  dropped it, pushed again (started at once), made calm-0a99e19e + reflective-4660c3c2 (pool
+  2/2 for every mood). All 7 notebook steps arrived as `kaggle:*` rows — **from the downloaded
+  log at the end**; `kaggle kernels logs` returned nothing while running (plan risk 1).
+  Bug found + fixed: relayed rows had no start/end time (duration kept growing) → the relay now
+  uses the notebook's own timestamps (`t`). Run 9's existing rows keep the old wrong durations.
 
 ## Gate result

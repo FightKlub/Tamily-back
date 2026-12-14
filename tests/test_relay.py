@@ -13,7 +13,8 @@ from tests.test_run_job import FakeKaggle, _job, _runner, ok_manifest
 
 
 def _ev(n, stage, status, **kw):
-    return "TAMILY_EVENT " + json.dumps({"n": n, "stage": stage, "status": status, **kw})
+    ev = {"n": n, "stage": stage, "status": status, "t": 1765700000.0 + n, **kw}
+    return "TAMILY_EVENT " + json.dumps(ev)
 
 
 def test_parse_plain_and_kaggle_json_logs():
@@ -75,6 +76,10 @@ def test_runner_relays_live_then_from_the_log_file_without_duplicates(tmp_path):
     assert got == [("kaggle:gpu_check", "running"), ("kaggle:gpu_check", "done"),
                    ("kaggle:music_gen", "running"), ("kaggle:music_gen", "failed")]  # fmt: skip
     assert all(e["group"] == "assets" for e in sink.events)
+    assert [("started" in e, "ended" in e) for e in sink.events] == [
+        (True, False),
+        (False, True),
+    ] * 2
     assert "GPU memory" in sink.events[-1]["cause"]  # errors.yaml "out of memory"
 
 

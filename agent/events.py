@@ -77,6 +77,9 @@ class Reporter:
         if ev.get("error"):
             extra = {"error": ev["error"], "log_tail": ev["error"],
                      **explain(ev["error"], self.errors)}  # fmt: skip
+        if isinstance(ev.get("t"), int | float):  # the notebook's own clock: true step times
+            at = datetime.fromtimestamp(ev["t"], UTC).isoformat(timespec="seconds")
+            extra["started" if ev["status"] == "running" else "ended"] = at
         self.emit("assets", relay_stage(ev), ev["status"], **extra)
 
     @contextlib.contextmanager
