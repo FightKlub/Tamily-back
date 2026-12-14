@@ -180,3 +180,19 @@ here with a date. Never decide silently.
   runs **waits its turn** (concurrency queue; GitHub keeps only the newest waiting run).
   (4) The owner has added the Actions secrets `GEMINI_API_KEY`, `KAGGLE_API_TOKEN`,
   `SUPABASE_SECRET_KEY` and the variable `SUPABASE_URL`.
+- 2026-12-14 — **GitHub account billing locked** (Actions: "recent account payments have failed";
+  official unlock needs a working payment method → ruled out, hard rule 1). **Owner decided:**
+  first test whether Actions run on a *public* repo while the account is locked (throwaway
+  test, nothing of Tamily exposed); only if it does, the owner decides on making Tamily-back
+  public. Other free routes kept open: a free organization, or Kaggle CPU as the runner.
+- 2026-12-14 — **Owner decided: Tamily-back becomes PUBLIC** (standard GitHub-hosted runners are
+  free for public repos; the private repo's Actions are blocked by the billing lock). Checked
+  before: the whole git history holds no key or token (only `docs/secrets.md` naming where keys
+  live, and a fake test key). Keys stay only in Actions / Supabase / Kaggle secrets (rule 7).
+  Public means code, quotes, `history.json` and the source PDFs are readable by anyone.
+- 2026-12-14 — **Public did not help:** Pool refill #2 (run 49224933164) on the now-public repo
+  was queued, then the job stopped in 2 s: "The job was not started because your account is
+  locked due to a billing issue." The lock blocks Actions on every repo of the account.
+- 2026-12-14 — **Owner decided:** ask GitHub Support to lift the billing lock without a payment
+  (Free plan, free minutes only). **Tamily-back stays public** (no secrets in it; public repos
+  get free standard runners once the lock is gone). Phase 5 live tests wait for the unlock.

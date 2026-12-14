@@ -113,5 +113,12 @@ Afterwards: delete `entries/2099-01-01` from the bucket.
 - Added beyond the plan: the run reads `config/history.json` from the **latest main** before
   making the Short (history is run data, not config), so a Short waiting in the queue sees the
   previous run's colour/track. Everything else in `config/` stays at the dispatch commit.
+- 2026-12-14 — **Blocked:** first live run (Pool refill #1, run 49220715411) = startup_failure:
+  "recent account payments have failed or your spending limit needs to be increased"; the
+  Actions page says the account's billing is locked. The owner will not pay (hard rule 1).
+  Workflow files pass actionlint. Waiting for the owner's choice of a free route.
+- 2026-12-14 — Repo made public by the owner; Pool refill #2 still blocked ("account is locked
+  due to a billing issue"). Owner asks GitHub Support to lift the lock; repo stays public.
+  Phase 5 live tests (slice 7) wait for that.
 
 ## Gate result
