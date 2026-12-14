@@ -271,6 +271,12 @@ def test_collect_batch_only_when_kaggle_has_finished(tmp_path):
     assert list(good) == ["calm-aa"] and list(bad) == ["sad-bb"]
 
 
+def test_young_no_wait_batch_still_queued_is_waited_for(tmp_path):
+    fake = FakeBatchKaggle("refill-1", ok={"calm-aa"})
+    fake.batch_ids, fake.statuses = ["calm-aa"], ["queued"]
+    assert _runner(fake).collect_batch(_batch(), tmp_path, keep_queued=True) is None
+
+
 def test_collect_batch_ignores_output_of_another_push(tmp_path):
     fake = FakeBatchKaggle("refill-OTHER", ok={"calm-aa"})
     fake.batch_ids = ["calm-aa"]

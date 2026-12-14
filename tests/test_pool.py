@@ -4,6 +4,7 @@ the bucket (Phase 3): add / take-for-entry (move) / remove, on LocalStorage."""
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -88,11 +89,18 @@ class FakeRunner:
         self.fail_ids, self.batches = set(fail_ids), []
         self.timeout, self.late = timeout, late  # late: None=still running, else "done"
 
-    def collect_batch(self, batch, work: Path):
+    def collect_batch(self, batch, work: Path, keep_queued=False):
+        if self.late == "queued":  # pushed without waiting, no GPU yet
+            return None if keep_queued else ({}, {})
         if self.late != "done":
             return None
         self.timeout = False
         return self.run_batch(batch, work, record=False)
+
+    def push_kernel(self, batch, work: Path):
+        self.batches.append(batch)
+        if self.timeout:
+            raise MusicJobError("kernel_push", "kaggle kernels push failed")
 
     def run_batch(self, batch, work: Path, record=True):
         if record:
@@ -269,3 +277,48 @@ def test_upload_local_copies_phase2_pool_once(tmp_path, bucket):
     assert t == [{"id": "calm-11", "mood": "calm", "prompt": "p", "seed": 9,
                   "path": "pool/calm/calm-11.wav", "made": "2026-12-13"}]  # fmt: skip
     assert bucket.get("pool/calm/calm-11.wav") == b"RIFF11"
+
+
+# ---------------------------------------------------------------- Phase 5: refill without waiting
+
+
+def test_no_wait_refill_pushes_then_next_refill_collects(tmp_path, bucket):
+    runner = FakeRunner(late="queued")
+    report = _refill(bucket, tmp_path, limit=2, job_runner=runner, wait=False)
+    assert len(report["pushed"]) == 2 and report["made"] == []
+    pending = pl.get_json(bucket, pl.PENDING_FILE)
+    assert pending["no_wait"] is True and pending["pushed_at"]
+    assert sum(report["stock"].values()) == 0
+    # a young batch still queued is left alone: nothing new is pushed
+    report = _refill(bucket, tmp_path, job_runner=runner, wait=False)
+    assert "waiting" in report and len(runner.batches) == 1
+    # Kaggle finished it: collected, the rest is pushed as the next batch
+    runner.late = "done"
+    report = _refill(bucket, tmp_path, job_runner=runner, wait=False)
+    assert len(report["collected"]) == 2 and len(runner.batches) == 2
+    assert sum(report["stock"].values()) == 2
+
+
+def test_old_queued_no_wait_batch_is_replaced(tmp_path, bucket, monkeypatch):
+    runner = FakeRunner(late="queued")
+    _refill(bucket, tmp_path, limit=2, job_runner=runner, wait=False)
+    later = pl._now() + timedelta(hours=pl.QUEUE_KEEP_H + 1)
+    monkeypatch.setattr(pl, "_now", lambda: later)
+    report = _refill(bucket, tmp_path, limit=2, job_runner=runner, wait=False)
+    assert report["collected"] == [] and len(runner.batches) == 2
+    assert pl.get_json(bucket, pl.PENDING_FILE)["batch"]["run_id"] == report["run_id"]
+
+
+def test_push_failure_keeps_pending_and_quiet_cli_exits_0(tmp_path, monkeypatch, capsys):
+    import kaggle.run_job as rj
+
+    runner = FakeRunner(timeout=True)
+    monkeypatch.setattr(rj, "MusicJob", lambda s: runner)
+    local = tmp_path / "bucket"
+    args = ["--local", str(local), "refill", "--limit", "1", "--no-wait",
+            "--work", str(tmp_path / "work")]  # fmt: skip
+    assert pl.main(args) == 1  # not quiet: a failure is a failure
+    assert exists(LocalStorage(local), pl.PENDING_FILE)
+    fresh = ["--local", str(tmp_path / "bucket2"), *args[2:], "--quiet"]
+    assert pl.main(fresh) == 0
+    assert "tries again" in capsys.readouterr().out

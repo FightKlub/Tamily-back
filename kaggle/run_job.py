@@ -164,15 +164,16 @@ class MusicJob:
             )
         return good, bad
 
-    def collect_batch(self, batch: dict, work: Path
+    def collect_batch(self, batch: dict, work: Path, keep_queued: bool = False
                       ) -> tuple[dict[str, Path], dict[str, MusicJobError]] | None:  # fmt: skip
-        """A batch pushed earlier that timed out: if Kaggle has finished it since, return its
-        tracks like run_batch; None while it is running; otherwise ({}, {}) (cancelled, errored,
-        still stuck in the queue, or the output is another run's)."""
+        """A batch pushed earlier (timed out, or pushed without waiting): if Kaggle has finished
+        it since, return its tracks like run_batch; None while it is running (or queued, when
+        `keep_queued`: a young no-wait push); otherwise ({}, {}) (cancelled, errored, stuck in
+        the queue, or the output is another run's)."""
         ref = f"{self.s.username}/{self.s.music_kernel}"
         state = kernel_state(self._cli("music_gen", ["kernels", "status", ref]).stdout)
-        if state == "running":
-            return None  # really working: wait for it
+        if state == "running" or (keep_queued and state in ("queued", "unknown")):
+            return None  # really working (or a recent push still waiting for a GPU): wait for it
         if state != "complete":
             # cancelled / error, or still QUEUED long after our timeout: on 13 Dec such a run sat
             # queued for hours while a fresh push started at once -> drop it, plan tracks again

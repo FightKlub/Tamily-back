@@ -1,0 +1,47 @@
+# Phase 5: keep 2 ready music tracks per mood (Kaggle) + delete Storage entries older than 7 days.
+# Nightly at 02:30 IST and after each Create (owner 2026-12-14). It pushes the Kaggle batch and
+# stops; the next refill collects the finished tracks. A busy Kaggle never fails this workflow.
+name: Pool refill
+
+on:
+  schedule:
+    - cron: "0 21 * * *"   # 21:00 UTC = 02:30 IST (GitHub may start it late)
+  workflow_dispatch:
+
+concurrency:
+  group: tamily-refill
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONIOENCODING: utf-8
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+
+      - name: Python packages + Kaggle CLI
+        run: |
+          uv sync --frozen --no-dev
+          uv tool install kaggle --with six
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+
+      - name: Refill the mood pool (push, don't wait)
+        run: uv run --no-sync python -m kaggle.pool refill --no-wait --quiet
+
+      - name: Pool status
+        run: uv run --no-sync python -m kaggle.pool status
+
+      - name: Delete Storage entries older than 7 days
+        run: uv run --no-sync python -m tools.storage cleanup

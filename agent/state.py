@@ -102,5 +102,6 @@ class RunState(TypedDict, total=False):
     upload_text: str
     upload_fallback: bool
     published: list[str]
+    history_rows: list[dict]
     stopped: str | None  # Load job refused the entry (reason)
     avoid_colours: list[str]  # Regenerate fresh: the colour being replaced

@@ -172,3 +172,11 @@ here with a date. Never decide silently.
   e.g. `gemini-3.5-flash-lite`, `gemini-3.6-flash`); exact free limits were not on the docs page,
   so the model name lives in `config/agent.yaml` and is chosen by a live test in Phase 4. Free-tier
   prompts may be used by Google to improve products (only public quotes + our texts are sent).
+- 2026-12-14 — **Owner decided (Phase 5):** (1) the nightly run (pool refill + 7-day Storage
+  cleanup) starts at **02:30 IST** (cron `0 21 * * *` UTC; GitHub may start it a little late).
+  (2) A refill **pushes the Kaggle batch and stops** (~2 Actions minutes); the next refill (next
+  Create or next night) collects the finished tracks — saves the private repo's free Actions
+  minutes (GitHub Free: $12 compute ≈ 2,000 Linux minutes a month). (3) A second Create while one
+  runs **waits its turn** (concurrency queue; GitHub keeps only the newest waiting run).
+  (4) The owner has added the Actions secrets `GEMINI_API_KEY`, `KAGGLE_API_TOKEN`,
+  `SUPABASE_SECRET_KEY` and the variable `SUPABASE_URL`.

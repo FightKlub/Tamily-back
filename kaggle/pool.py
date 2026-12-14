@@ -19,6 +19,13 @@ A refill that did not finish cleanly leaves `pool/pending.json`; the next refill
 that batch if Kaggle finished it later (a late run is not wasted). A batch still QUEUED by then
 is treated as stuck (seen 13 Dec: hours in the queue while a fresh push started at once) and is
 replaced.
+
+Phase 5 (owner 2026-12-14): in GitHub Actions the refill runs with `--no-wait`: it collects a
+finished pending batch, pushes the next one and stops (saves Actions minutes). A no-wait batch
+still queued is left alone for QUEUE_KEEP_H hours, then replaced. A busy/failing Kaggle never
+fails the workflow (`--quiet`): the next refill tries again.
+
+    uv run python -m kaggle.pool refill --no-wait --quiet
 """
 
 from __future__ import annotations
@@ -30,6 +37,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 from kaggle.jobs import make_batch
@@ -51,6 +59,20 @@ from tools.validate_config import DEFAULT_CONFIG, ROOT, load_yaml_text
 POOL_FILE = f"{POOL}/music_pool.json"
 PENDING_FILE = f"{POOL}/pending.json"  # a pushed batch not finished when we stopped waiting
 DEFAULT_WORK = ROOT / "runs" / "pool-work"  # Kaggle downloads (local scratch, gitignored)
+QUEUE_KEEP_H = 6  # a no-wait batch still queued is waited for this long, then replaced
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _age_h(stamp: str | None) -> float | None:
+    if not stamp:
+        return None
+    try:
+        return (_now() - datetime.fromisoformat(stamp)).total_seconds() / 3600
+    except ValueError:
+        return None
 
 
 def load_moods(config_dir: Path = DEFAULT_CONFIG) -> dict[str, str]:
@@ -177,7 +199,10 @@ def collect_pending(pool: dict, store: Storage, runner, work: Path) -> list[str]
     pending = get_json(store, PENDING_FILE, default={})
     if not pending:
         return []
-    res = runner.collect_batch(pending["batch"], work / pending["batch"]["run_id"])
+    age = _age_h(pending.get("pushed_at"))
+    keep_queued = pending.get("no_wait", False) and age is not None and age < QUEUE_KEEP_H
+    res = runner.collect_batch(pending["batch"], work / pending["batch"]["run_id"],
+                               keep_queued=keep_queued)  # fmt: skip
     if res is None:
         return None  # still running: pending.json stays, nothing new is pushed
     good, _bad = res
@@ -189,8 +214,9 @@ def collect_pending(pool: dict, store: Storage, runner, work: Path) -> list[str]
 
 def refill(store: Storage, limit: int | None = None, simulate: str | None = None,
            job_runner=None, config_dir: Path = DEFAULT_CONFIG,
-           work: Path = DEFAULT_WORK) -> dict:  # fmt: skip
-    """Plan, run one batch on Kaggle, add the good tracks. Returns a short report."""
+           work: Path = DEFAULT_WORK, wait: bool = True) -> dict:  # fmt: skip
+    """Plan, run one batch on Kaggle, add the good tracks. Returns a short report.
+    wait=False: push the batch and return; a later refill collects it."""
     from kaggle.run_job import MusicJob
 
     s = load_settings(config_dir)
@@ -210,7 +236,12 @@ def refill(store: Storage, limit: int | None = None, simulate: str | None = None
     batch = make_batch(run_id, plan)
     # Written BEFORE the push: any failure after it (timeout, network, crash) leaves a batch that
     # Kaggle may still finish; the next refill collects it, or drops it if it never ran.
-    put_json(store, PENDING_FILE, {"batch": batch, "plan": plan})
+    put_json(store, PENDING_FILE, {"batch": batch, "plan": plan, "no_wait": not wait,
+                                   "pushed_at": _now().isoformat(timespec="seconds")})  # fmt: skip
+    if not wait:
+        runner.push_kernel(batch, work / run_id)  # a failure keeps pending: checked next time
+        return {"run_id": run_id, "collected": collected, "pushed": [t["track_id"] for t in plan],
+                "made": [], "failed": {}, "stock": dict(stock(pool))}  # fmt: skip
     try:
         good, bad = runner.run_batch(batch, work / run_id)
     except BatchEmptyError:
@@ -246,6 +277,9 @@ def main(argv: list[str] | None = None) -> int:
     rf.add_argument("--limit", type=int)
     rf.add_argument("--simulate", choices=["no_gpu", "music_error"])
     rf.add_argument("--work", type=Path, default=DEFAULT_WORK)
+    rf.add_argument("--no-wait", action="store_true", help="push the batch and stop (Actions)")
+    rf.add_argument("--quiet", action="store_true",
+                    help="a Kaggle failure exits 0 (retried next time)")  # fmt: skip
     tk = sub.add_parser("take")
     tk.add_argument("--mood", required=True)
     tk.add_argument("--date", required=True)
@@ -269,10 +303,13 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "upload-local":
             out = {"uploaded": upload_local(store, a.src), "stock": dict(stock(load_pool(store)))}
         else:
-            out = refill(store, a.limit, a.simulate, work=a.work)
+            out = refill(store, a.limit, a.simulate, work=a.work, wait=not a.no_wait)
     except (MusicJobError, StorageError) as e:
         print(json.dumps(e.as_event(), ensure_ascii=False))
-        return 1
+        quiet = a.cmd == "refill" and a.quiet and isinstance(e, MusicJobError)
+        if quiet:
+            print("Kaggle refill failed; the next refill (next Create or tonight) tries again.")
+        return 0 if quiet else 1
     print(json.dumps(out, indent=2, ensure_ascii=False))
     return 0 if out is not None else 1
 

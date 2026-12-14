@@ -75,6 +75,10 @@ the website (FightKlub/Tamily-Front), presses Create, downloads the MP4 + upload
 - Agent: `python -m agent.run --date D [--mode create|rerender|fresh] [--local DIR] [--fake-llm]
   [--simulate ...]` in WSL with `TAMILY_KEY_DIR=/mnt/c/Users/jerom/.tamily` (reads gemini-key +
   supabase-secret). Events: `runs/<run>/events.jsonl`. Gemini model: `config/agent.yaml`.
+- Actions (Phase 5): `create.yml` (inputs date/mode/simulate/test; test = 2099-01-01 trial entry
+  via `python -m tools.trial_entry`), `refill.yml` (02:30 IST + after Create;
+  `kaggle.pool refill --no-wait --quiet`, then Storage cleanup). History rows go to main via
+  `scripts/push_history.sh` (`python -m agent.history apply`).
 - Not installed yet: ffmpeg (Windows), tesseract, gh, supabase CLI (decisions.md §4).
 - Fill in exact commands as they become real. Keep this file < 200 lines.
 

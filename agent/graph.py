@@ -178,7 +178,7 @@ def build_graph(deps: Deps, reporter: Reporter):
         rows = pub.history_rows(plan, state["assets"]["track"], state.get("retired", []),
                                 state.get("flagged", False))  # fmt: skip
         pub.append_history(rows, deps.config_dir)
-        return {"published": files}
+        return {"published": files, "history_rows": rows}
 
     # ------------------------------------------------------------ routers
     def after_load(state):

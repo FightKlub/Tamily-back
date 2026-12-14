@@ -61,10 +61,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--fake-llm", action="store_true", help="no Gemini (offline tests)")
     ap.add_argument("--simulate", choices=SIMULATIONS)
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    ap.add_argument(
+        "--history-out",
+        type=Path,
+        help="also write this run's history rows here (Actions pushes them)",
+    )
+    ap.add_argument("--run-dir", type=Path, help="work folder (default runs/<date>-<time>)")
     a = ap.parse_args(argv)
 
     run_id = time.strftime(f"{a.date}-%H%M%S")
-    work = ROOT / "runs" / run_id
+    work = a.run_dir or ROOT / "runs" / run_id
     sink = JsonlSink(work / "events.jsonl")
     reporter = Reporter(sink, run_id, load_errors(a.config))
     settings = load_agent_settings(a.config)
@@ -79,6 +85,11 @@ def main(argv: list[str] | None = None) -> int:
                                                                      "picked_by")}  # fmt: skip
     summary["track"] = (state.get("assets") or {}).get("track")
     summary["events"] = str(work / "events.jsonl")
+    if a.history_out and state.get("history_rows"):
+        from agent.history import write_rows
+
+        write_rows(state["history_rows"], a.history_out)
+        summary["history_out"] = str(a.history_out)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 1 if state.get("stopped") else 0
 
