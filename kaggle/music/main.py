@@ -64,7 +64,10 @@ def emit(stage: str, status: str, track: str | None = None, error: str | None = 
           "t": round(time.time(), 1)}  # fmt: skip
     if error:
         ev["error"] = str(error)[-1500:]
-    print(EVENT_PREFIX + json.dumps(ev, ensure_ascii=False), flush=True)
+    try:
+        print(EVENT_PREFIX + json.dumps(ev, ensure_ascii=False), flush=True)
+    except Exception:  # noqa: BLE001  (status only: never stops a track)
+        pass
 
 
 # ---------------------------------------------------------------- manifest

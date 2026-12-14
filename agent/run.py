@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from agent.events import JsonlSink, Reporter, load_errors
+from agent.events import _now as now_iso
 from agent.graph import Deps, run
 from agent.llm import FakeLLM, GeminiLLM, load_gemini_key
 from agent.state import load_agent_settings
@@ -42,10 +43,15 @@ def live_kaggle(store, reporter: Reporter, work: Path, styles: dict):
         prompt = styles["music_moods"][mood]
         run_id = time.strftime(f"live-{date}-%H%M%S")
         job_runner = MusicJob(load_settings(), on_event=reporter.relay)  # notebook steps
-        wav = job_runner.run(make_job(run_id, prompt), work / run_id)
-        seed = json.loads((wav.parent / "manifest.json").read_text(encoding="utf-8"))["seed"]
-        put_file(store, asset_store.music_path(date), wav)
-        reporter.emit("assets", "music_gen", "done")
+        try:
+            wav = job_runner.run(make_job(run_id, prompt), work / run_id)
+            seed = json.loads((wav.parent / "manifest.json").read_text(encoding="utf-8"))["seed"]
+            put_file(store, asset_store.music_path(date), wav)
+        except Exception as e:
+            reporter.emit("assets", "music_gen", "failed", ended=now_iso(),
+                          error=getattr(e, "report", None) or str(e))  # fmt: skip
+            raise
+        reporter.emit("assets", "music_gen", "done", ended=now_iso())
         return {"id": f"{mood}-{run_id}", "prompt": prompt, "seed": int(seed)}
 
     return job

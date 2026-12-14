@@ -147,7 +147,11 @@ class MusicJob:
     def relay_live(self) -> None:
         """New step events from the running notebook (Kaggle may only show them at the end)."""
         if self.on_event:
-            r = self.run_cli(["kernels", "logs", f"{self.s.username}/{self.s.music_kernel}"])
+            try:
+                r = self.run_cli(["kernels", "logs", f"{self.s.username}/{self.s.music_kernel}"])
+            except Exception as e:  # noqa: BLE001  (status only: never fails the music)
+                print(f"status relay: kaggle logs failed ({e})", file=sys.stderr)
+                return
             if r.returncode == 0:
                 self._relay(r.stdout)
 

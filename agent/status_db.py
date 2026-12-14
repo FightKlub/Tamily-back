@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -25,6 +26,7 @@ from tools.storage import DEFAULT_URL, StorageError, load_key
 Opener = Callable[[urllib.request.Request, float], Any]
 HEARTBEAT_S = 30
 TAIL_LINES = 40
+BACKOFF_S = 60  # after a failed write, skip status writes this long
 KEEP_DAYS = 30  # owner 2026-12-14
 TIMEOUT_S = 20  # a status write must never hold up the Short for long
 
@@ -77,25 +79,36 @@ class StatusDB:
                 f"status {name}: cannot reach Supabase ({reason}); a project idle for 7 days is "
                 "paused: restore it in the dashboard"
             ) from None
-        return json.loads(raw) if raw.strip() else None
+        except Exception as e:  # noqa: BLE001  (e.g. IncompleteRead): never fail the Short
+            raise StatusError(f"status {name}: {type(e).__name__}") from None
+        try:
+            return json.loads(raw) if raw.strip() else None
+        except ValueError:  # a proxy / pause page instead of JSON
+            raise StatusError(f"status {name}: unexpected reply (not JSON)") from None
+
+    def _int(self, name: str, args: dict) -> int:
+        value = self.rpc(name, args)
+        if not isinstance(value, int):
+            raise StatusError(f"status {name}: unexpected reply {str(value)[:80]!r}")
+        return value
 
     def start_run(self, run_key: str, kind: str, entry_date: str | None = None,
                   mode: str | None = None, config_sha: str | None = None,
                   url: str | None = None) -> int:  # fmt: skip
-        return int(self.rpc("status_start_run", {
+        return self._int("status_start_run", {
             "p_run_key": run_key, "p_kind": kind, "p_entry_date": entry_date, "p_mode": mode,
-            "p_config_sha": config_sha, "p_actions_url": url}))  # fmt: skip
+            "p_config_sha": config_sha, "p_actions_url": url})  # fmt: skip
 
     def event(self, run_id: int, ev: dict, log_url: str | None = None) -> int:
         tail = ev.get("log_tail")
         if tail:
             tail = "\n".join(str(tail).splitlines()[-TAIL_LINES:])
-        return int(self.rpc("status_event", {
+        return self._int("status_event", {
             "p_run_id": run_id, "p_group": ev["group"], "p_stage": ev["stage"],
             "p_status": ev["status"], "p_started": ev.get("started"), "p_ended": ev.get("ended"),
             "p_error": _short(ev.get("error")), "p_log_tail": tail, "p_log_url": log_url,
             "p_note": _short(ev.get("note")), "p_cause": ev.get("cause"),
-            "p_fix": ev.get("fix")}))  # fmt: skip
+            "p_fix": ev.get("fix")})  # fmt: skip
 
     def beat(self, run_id: int) -> None:
         self.rpc("status_beat", {"p_run_id": run_id})
@@ -119,15 +132,21 @@ def connect_status(env: dict | None = None) -> StatusDB:
 
 
 class SupabaseSink:
-    """Sends every event to the status table. Failures are reported once and never raised."""
+    """Sends every event to the status table. Failures are reported once and never raised;
+    after one, writes pause for BACKOFF_S (events.jsonl keeps everything)."""
 
     def __init__(self, db: StatusDB, run_id: int, log_url: str | None = None,
-                 warn: Callable[[str], None] | None = None):  # fmt: skip
+                 warn: Callable[[str], None] | None = None,
+                 clock: Callable[[], float] = time.monotonic):  # fmt: skip
         self.db, self.run_id, self.log_url = db, run_id, log_url
         self.warn = warn or (lambda m: print(m, file=sys.stderr))
         self.failed = False
+        self.clock = clock
+        self._quiet_until = 0.0
 
     def emit(self, event: dict) -> None:
+        if self.clock() < self._quiet_until:
+            return  # store failed recently: skip instead of waiting on every event
         try:
             self.db.event(self.run_id, event, self.log_url)
             if self.failed:
@@ -137,6 +156,7 @@ class SupabaseSink:
             if not self.failed:
                 self.warn(f"status store write failed (the run goes on): {e}")
             self.failed = True
+            self._quiet_until = self.clock() + BACKOFF_S
 
 
 class TeeSink:

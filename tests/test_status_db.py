@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import time
@@ -71,13 +72,35 @@ def test_errors_never_show_the_key():
     assert KEY not in str(e.value) and "401" in str(e.value)
 
 
-def test_sink_survives_an_outage_and_warns_once():
-    http, warnings = FakeHTTP(fail=2), []
-    sink = sd.SupabaseSink(db(http), 7, warn=warnings.append)
-    for status in ("running", "done", "running"):
-        sink.emit({"group": "plan", "stage": "director", "status": status})
+def test_sink_survives_an_outage_backs_off_and_warns_once():
+    http, warnings, now = FakeHTTP(fail=2), [], [0.0]
+    sink = sd.SupabaseSink(db(http), 7, warn=warnings.append, clock=lambda: now[0])
+    sink.emit({"group": "plan", "stage": "director", "status": "running"})  # fails
+    sink.emit({"group": "plan", "stage": "director", "status": "done"})  # skipped: backing off
+    assert len(http.calls) == 1
+    now[0] = sd.BACKOFF_S + 1
+    sink.emit({"group": "plan", "stage": "render", "status": "running"})  # fails again
+    now[0] = 2 * sd.BACKOFF_S + 2
+    sink.emit({"group": "plan", "stage": "render", "status": "done"})  # works
     assert len(http.calls) == 3
     assert len(warnings) == 2 and "reachable again" in warnings[1]
+
+
+@pytest.mark.parametrize("reply", [
+    lambda req, timeout: io.BytesIO(b"<html>paused</html>"),
+    lambda req, timeout: (_ for _ in ()).throw(http.client.IncompleteRead(b"")),
+])  # fmt: skip
+def test_odd_replies_become_status_errors(reply):
+    with pytest.raises(sd.StatusError):
+        db(reply).start_run("k", "short")
+    sd.SupabaseSink(db(reply), 1, warn=lambda m: None).emit(
+        {"group": "plan", "stage": "x", "status": "running"}
+    )  # never raises
+
+
+def test_start_run_needs_an_id():
+    with pytest.raises(sd.StatusError):
+        db(lambda req, timeout: io.BytesIO(b"null")).start_run("k", "short")
 
 
 def test_tee_keeps_the_file_copy():

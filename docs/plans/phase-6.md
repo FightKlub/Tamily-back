@@ -122,3 +122,28 @@ Plus Kaggle relay: a real refill (`--limit 1`) in WSL → its run shows the note
   uses the notebook's own timestamps (`t`). Run 9's existing rows keep the old wrong durations.
 
 ## Gate result
+- 2026-12-14 — **Gate.** Verifier: 10/10 checks PASS (Windows 278, WSL 339, ruff, config, no
+  Tamil literals, no secrets, grants, live evidence). Reviewer: no hard-rule breach; RLS/grants
+  correct. 1 blocking + 7 non-blocking findings. Fixed: (1) any odd failure (IncompleteRead,
+  non-JSON reply, missing id) becomes a StatusError → never fails a Short or kills the heartbeat;
+  (2) live-Kaggle music_gen row closed with an end time, also on failure; (3) after a failed
+  write the sink skips writes for 60 s (hanging connections can't slow a run); (5) `kernels logs`
+  errors never fail the music; (7) migration `status_finish_closes_stages` (applied
+  20261214095339): finishing a run closes stages left open; (8) a failing event print never
+  stops a track. Not changed: (4) a refill that finds a batch still running closes `done` with
+  the note "an earlier batch is still running" (a `waiting` run would turn stalled without a
+  runner); (6) relay dedupe by `n` only — live logs return nothing today, so no stale log can be
+  relayed. After fixes: Windows 281 passed; WSL 342 passed, 8 skipped; ruff clean.
+2026-12-14
+- "every stage shows correct status + duration" → **pass** (run 3: 8 stages; run 4: attempts).
+- "killed runner shows stalled within 3 min" → **pass** by the brief's rule "none for 3 min →
+  stalled": stalled 3 min 22 s after the last heartbeat (3 min 20 s after `kill -9`; worst case
+  3 min 30 s). **Owner decision (non-blocking):** keep, or lower the threshold to 2 min 30 s so a
+  kill always shows stalled within 3 min.
+- "known error shows matching cause + fix" → **pass** (run 5 `llm_429`; pytest over every
+  errors.yaml entry).
+- "unknown error shows log tail" → **pass** (run 6).
+- Kaggle steps send events → **pass** (run 9, via the downloaded log; live log empty).
+- Reviewer blocking finding → fixed and retested.
+
+**Verdict: PASS.** (Phase 5 gate still open: live GitHub tests wait for the billing unlock.)
