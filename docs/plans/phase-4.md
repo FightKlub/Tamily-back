@@ -1,6 +1,6 @@
 # Phase 4 — LangGraph agent
 
-Status: **approved, in progress** (owner approved 2026-12-14)
+Status: **done — gate PASS 2026-12-14**
 
 ## Goal
 One command turns a day's approved entry into a finished Short plus `upload.txt`. The steps are
@@ -218,4 +218,42 @@ HASHTAGS
   - The owner's look: `runs/2099-01-01-192436/short.mp4` + `upload.txt` (local copies).
 
 ## Gate result
-_(empty — filled in by `/phase-gate 4`)_
+**2026-12-14 — `/phase-gate 4`: PASS**
+
+Verifier (before review fixes): 8 of 9 checks passed. The fail: `tools/critic.py` had the Tamil
+Unicode-range regex with literal Tamil characters; it now uses `\u0b80-\u0bff` escapes.
+
+After the fixes:
+- ruff clean; config OK.
+- Windows: 239 passed (live Gemini + live bucket ran).
+- WSL: 292 passed, 8 skipped (live-only).
+- No Tamil literals in code; no secrets in git.
+- The bucket holds only `pool/` (calm 1/2); history.json has 1 row (`calm-67f11bd9`, discarded).
+
+| Brief test | Result |
+|---|---|
+| Normal entry end-to-end → valid MP4 | pass (`test_agent_e2e.py` with the real render + Critic; `test_normal_entry_publishes`; real run on 2099-01-01) |
+| Director fills blanks | pass (`test_fills_only_blanks`, `test_owner_fields_win`, `test_avoids_last_4_colours`, `test_music_hint_reaches_the_director`, `test_layout_rotates_when_director_picks`) |
+| Forced invalid plan retries once then style defaults | pass (`test_invalid_plan_retries_once_then_defaults`, `test_gemini_down_director_falls_back_to_defaults`) |
+| Forced Critic failure routes to Render / Asset resolver, stops after 2 with human-review flag | pass (`test_critic_render_fault_goes_to_render`, `test_critic_asset_fault_goes_to_asset_resolver`, `test_colour_fault_rerenders_with_same_music`, `test_stops_after_2_and_flags`, `test_critic.py`) |
+| Quote in output identical to input in every test | pass (`assert_text_lock` after every graph and e2e run; text-lock and upload tests) |
+| Status-event wrapper | pass (`test_every_node_emits_running_then_end`, `test_failure_event_matches_errors_yaml`) |
+| Owner looks at the real run's MP4 + upload.txt | **owner check (optional, not blocking)**: `runs/2099-01-01-192436/` |
+
+Reviewer: nothing blocking. Every should-fix and nit is fixed, with tests:
+1. Gemini text may no longer contain **part** of the quote or meaning (2 Tamil words in a row),
+   the **translation** (4 words in a row) or `author_ta`. Near copies at ≥ 0.6 similarity are
+   rejected too.
+2. Regenerate fresh: a discarded track's history row keeps its colour. The Director never gets
+   the colour being replaced, nor any colour this date discarded before (brief §9).
+3. On a Gemini 429 the client waits 20 s once, then tries the next model. A 403 (not on the
+   free tier) also moves to the next model.
+4. A missing month file, date or author, or an incomplete entry, stops cleanly (stop event,
+   exit 1) instead of crashing.
+5. `--mode rerender` stops with a clear message if this date has no saved music and colour
+   (cleaned up, or the text was edited); otherwise it keeps both.
+6. The Critic's position check now measures the text box in the **video frame**, not the layout.
+7. The channel check looks for "tamily" only; a bare "@" is a common misread of Tamil letters.
+8. If every colour is blocked, the colour used longest ago comes back; the choice is never empty.
+9. Colour and layout rotation go by **date**, not by the order rows were added to history.
+

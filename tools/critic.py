@@ -17,7 +17,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 from tools import audiofx
 from tools.background import check_background
@@ -27,8 +27,8 @@ from tools.render import DURATION, FPS, H, W
 from tools.text_image import BLOCKS, TAMIL_BLOCKS, Texts, build_text_image, pick_text_colour
 from tools.validate_config import ROOT
 
-TAMIL = re.compile(r"[஀-௿]")
-CHANNEL_MARKS = ("tamily", "@")  # hard rule 6: no channel name or handle on the video
+TAMIL = re.compile("[\u0b80-\u0bff]")  # Tamil Unicode block (escapes, not typed)
+CHANNEL_MARKS = ("tamily",)  # hard rule 6 (a bare "@" is a common Tamil OCR misread)
 LUFS_TARGET, LUFS_TOL = -14.0, 2.0
 MAX_SILENCE_S = 1.0
 MID_FRAME_S = 7.5
@@ -83,6 +83,14 @@ def _frame(video: Path, t: float, out: Path) -> Image.Image:
     return Image.open(out).convert("RGB")
 
 
+def text_box(frame: Image.Image, threshold: int = 60) -> tuple[int, int, int, int] | None:
+    """Bounding box of everything that differs from the background (measured on the video
+    frame itself, not on the plan): the drawn text block."""
+    bg = tuple(int(v) for v in ImageStat.Stat(frame.crop((0, 0, W, 100))).median)
+    diff = ImageChops.difference(frame, Image.new("RGB", frame.size, bg)).convert("L")
+    return diff.point(lambda v: 255 if v > threshold else 0).getbbox()
+
+
 def check_text(video: Path, texts: Texts, layout: dict, colour_hex: str, styles: dict,
                workdir: Path) -> list[dict]:  # fmt: skip
     fonts = {k: ROOT / v for k, v in styles["fonts"].items()}
@@ -94,13 +102,15 @@ def check_text(video: Path, texts: Texts, layout: dict, colour_hex: str, styles:
     tops = [b.box[1] for b in blocks]
     if names != list(layout.get("order", BLOCKS)) or tops != sorted(tops):
         out.append(fault("order", "render", f"blocks {names} not in order"))
-    centre = (min(b.box[1] for b in blocks) + max(b.box[3] for b in blocks)) / 2
-    if centre >= H / 2:
-        msg = f"block centre at y={centre:.0f}, not above {H / 2:.0f}"
-        out.append(fault("position", "render", msg))
     if not TAMIL.search(texts.author_ta):
         out.append(fault("author", "render", "author name is not in Tamil script"))
     frame = _frame(video, MID_FRAME_S, workdir / "critic-mid.png")
+    box = text_box(frame)
+    if box is None:
+        out.append(fault("position", "render", "no text found in the frame"))
+    elif (box[1] + box[3]) / 2 >= H / 2:
+        msg = f"text block centre at y={(box[1] + box[3]) / 2:.0f}, not above {H / 2:.0f}"
+        out.append(fault("position", "render", msg))
     for b in blocks:
         left, top, right, bottom = b.box
         crop = frame.crop((max(0, left - 12), max(0, top - 8), right + 12, bottom + 8))

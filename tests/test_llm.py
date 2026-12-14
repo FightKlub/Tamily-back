@@ -64,12 +64,25 @@ def test_unknown_or_busy_model_falls_through_to_next():
     assert llm.json("p", SCHEMA) == {"mood": "sad"} and llm.used_model == "c"
 
 
-def test_429_is_raised_with_status_and_no_key():
-    http = FakeHTTP([(429, f"Resource exhausted for {KEY}")])
+def test_429_waits_once_then_tries_next_model():
+    waits = []
+    http = FakeHTTP([(429, f"Resource exhausted for {KEY}"), (429, "again"),
+                     _answer({"mood": "sad"})])  # fmt: skip
+    llm = GeminiLLM(KEY, ["a", "b"], opener=http, sleep=waits.append, wait_429_s=20)
+    assert llm.json("p", SCHEMA) == {"mood": "sad"} and llm.used_model == "b"
+    assert waits == [20]
+
+
+def test_429_on_every_model_is_raised_with_status_and_no_key():
+    http = FakeHTTP([(429, f"Resource exhausted for {KEY}")] * 4)
     with pytest.raises(LLMError) as e:
-        GeminiLLM(KEY, ["a", "b"], opener=http).json("p", SCHEMA)
+        GeminiLLM(KEY, ["a", "b"], opener=http, sleep=lambda s: None).json("p", SCHEMA)
     assert e.value.status == 429 and KEY not in str(e.value)
-    assert len(http.calls) == 1  # a rate limit is not "try another model"
+
+
+def test_403_moves_to_next_model():
+    http = FakeHTTP([(403, "not available on the free tier"), _answer({"mood": "calm"})])
+    assert GeminiLLM(KEY, ["a", "b"], opener=http).json("p", SCHEMA) == {"mood": "calm"}
 
 
 def test_non_json_answer_is_an_error():

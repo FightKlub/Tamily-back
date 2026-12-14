@@ -56,18 +56,31 @@ def title_of(answer: dict) -> str:
     return f"{answer['title_ta'].strip()} | {answer['title_en'].strip()}"
 
 
+def _words(text: str) -> list[str]:
+    return re.findall(r"\w+", quote_key(text).lower())
+
+
+def _grams(words: list[str], n: int) -> set[str]:
+    n = min(n, len(words))
+    return {" ".join(words[i : i + n]) for i in range(len(words) - n + 1)} if n else set()
+
+
 def repeats_locked_text(answer: dict, plan: Plan) -> list[str]:
-    """Hard rule 2: no model retypes the quote or meaning. Gemini text that contains them (or
-    a near copy) is rejected; the code inserts the real texts itself."""
+    """Hard rule 2: no model retypes the quote, author_ta, translation or meaning, not even in
+    part. Gemini text that holds a run of their words (Tamil: 2 words in a row, English: 4) or a
+    near copy is rejected; the code inserts the real texts itself."""
     out = []
-    locked = {"quote": plan.quote, "meaning": plan.meaning}
+    locked = {"quote": (plan.quote, 2), "author_ta": (plan.author_ta, 1),
+              "meaning": (plan.meaning, 2), "translation": (plan.translation, 4)}  # fmt: skip
     for field in ("title_ta", "title_en", "line_ta", "line_en"):
         got = str(answer.get(field, ""))
-        for name, text in locked.items():
-            k, g = quote_key(text), quote_key(got)
-            if not k or not g:
+        gw = " " + " ".join(_words(got)) + " "
+        for name, (text, n) in locked.items():
+            words = _words(text)
+            if not words or not gw.strip():
                 continue
-            if k in g or similarity(text, got) >= NEAR_COPY:
+            hit = any(f" {g} " in gw for g in _grams(words, n))
+            if hit or similarity(text, got) >= NEAR_COPY:
                 out.append(f"upload text: {field} repeats the {name} (only code may copy it)")
     return out
 
@@ -138,7 +151,8 @@ def history_rows(plan: Plan, track: dict, retired: list[dict], flagged: bool) ->
              "music_track": track["id"], "layout": plan.layout, "mood": plan.mood,
              "status": "published", "flagged": bool(flagged)}]  # fmt: skip
     for t in retired:
-        rows.append({"date": plan.date, "quote": plan.quote, "background": "",
+        rows.append({"date": plan.date, "quote": plan.quote,
+                     "background": str(t.get("colour_hex") or "").upper(),
                      "music": t["prompt"], "music_seed": int(t["seed"]), "music_track": t["id"],
                      "layout": "", "status": "discarded"})  # fmt: skip
     return rows

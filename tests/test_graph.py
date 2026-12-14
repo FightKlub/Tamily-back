@@ -225,3 +225,50 @@ def test_reused_track_keeps_its_mood(agent_cfg, tmp_path):
     assert state["plan"]["mood"] == "calm" and state["assets"]["track"]["id"] == "calm-0"
     hist = json.loads((agent_cfg / "history.json").read_text("utf-8"))
     assert hist[-1]["mood"] == "calm"
+
+
+def test_missing_entry_stops_cleanly(agent_cfg, tmp_path):
+    calls = Calls()
+    deps, *_ = _deps(agent_cfg, tmp_path, calls)
+    sink = ListSink()
+    state = run("2026-12-31", deps, Reporter(sink, "t4"))
+    assert "no entry for 2026-12-31" in state["stopped"] and calls.render == 0
+    assert ("load_job", "failed") in [(e["stage"], e["status"]) for e in sink.events]
+
+
+def test_rerender_without_saved_assets_stops(agent_cfg, tmp_path):
+    calls = Calls()
+    deps, *_ = _deps(agent_cfg, tmp_path, calls)
+    with pytest.raises(Exception, match="nothing saved"):
+        run(AGENT_DATE, deps, Reporter(ListSink(), "t5"), mode="rerender")
+    assert calls.render == 0
+
+
+def test_rerender_keeps_music_and_colour(agent_cfg, tmp_path):
+    calls = Calls()
+    first, *_ = _run(agent_cfg, tmp_path, calls)
+    store = LocalStorage(tmp_path / "bucket")
+    deps, *_ = _deps(agent_cfg, tmp_path / "again", calls,
+                     director={"mood": "sad", "colour": "sage"})  # fmt: skip
+    deps.store = store
+    state = run(AGENT_DATE, deps, Reporter(ListSink(), "t6"), mode="rerender")
+    assert state["assets"]["track"] == first["assets"]["track"]
+    assert state["plan"]["colour_hex"] == first["plan"]["colour_hex"]
+
+
+def test_regenerate_fresh_changes_colour(agent_cfg, tmp_path):
+    calls = Calls()
+    set_entry(agent_cfg, background="")
+    first, *_ = _run(agent_cfg, tmp_path, calls, director={"mood": "calm", "colour": "ochre"})
+    store = LocalStorage(tmp_path / "bucket")
+    deps, *_ = _deps(agent_cfg, tmp_path / "again", calls,
+                     director=[{"mood": "calm", "colour": "ochre"},
+                               {"mood": "calm", "colour": "ochre"},
+                               {"mood": "calm", "colour": "sage"}])  # fmt: skip
+    deps.store = store
+    state = run(AGENT_DATE, deps, Reporter(ListSink(), "t7"), mode="fresh")
+    assert first["plan"]["colour_hex"] == "#C8963E"
+    assert state["plan"]["colour_hex"] != "#C8963E"
+    hist = json.loads((agent_cfg / "history.json").read_text("utf-8"))
+    assert {h["music_track"]: (h["status"], h["background"]) for h in hist}["calm-0"] == \
+        ("discarded", "#C8963E")  # fmt: skip

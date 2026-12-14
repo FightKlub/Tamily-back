@@ -151,3 +151,38 @@ def test_style_default_obeys_rotation(ctx):
     assert plan["colour"] == "burnt umber"  # default terracotta was just used
     assert plan["layout"] == "left_aligned"  # default centered_serif was just used
     assert pl.validate_plan(plan, entry, styles, history, s) == []
+
+
+def test_regenerate_fresh_never_gets_the_discarded_colour(ctx):
+    cfg, load = ctx
+    set_entry(cfg, background="")
+    set_history(cfg, [{**_hist(AGENT_DATE, "#C8963E"), "status": "discarded"}])
+    entry, styles, history, s = load()
+    choices = pl._choices(entry, styles, history, s, avoid=["#8A9A7B"])
+    assert "ochre" not in choices["colours"] and "sage" not in choices["colours"]
+    bad = pl.build_plan(entry, styles, "calm", "sage", "centered_serif")
+    assert any("discarded" in x for x in pl.validate_plan(bad, entry, styles, history, s,
+                                                          ["#8A9A7B"]))  # fmt: skip
+
+
+def test_rotation_goes_by_date_not_row_order(ctx):
+    cfg, load = ctx
+    set_entry(cfg, background="", layout="")
+    rows = [_hist("2026-12-10", "#B5653B", "tamil_large"), _hist("2026-12-01", "#6E4B3A"),
+            _hist("2026-12-20", "#C8963E", "left_aligned")]  # 12-20 is after 12-15  # fmt: skip
+    set_history(cfg, rows)
+    entry, styles, history, s = load()
+    assert pl.recent_colours(history, 4, AGENT_DATE) == ["#B5653B", "#6E4B3A"]
+    assert pl.previous_layout(history, AGENT_DATE) == "tamil_large"
+
+
+def test_all_colours_blocked_gives_the_oldest_not_nothing(ctx):
+    cfg, load = ctx
+    set_entry(cfg, background="")
+    entry, styles, history, s = load()
+    few = {**styles, "colours": styles["colours"][:3]}  # 3 colours, last-4 rule blocks all
+    set_history(cfg, [_hist(f"2026-12-0{i + 1}", c["hex"]) for i, c in enumerate(few["colours"])])
+    history = pl.load_history(cfg)
+    assert pl.allowed_colours(few, history, s, AGENT_DATE) == [few["colours"][0]["name"]]
+    plan = pl.style_default(entry, few, history, s)
+    assert pl.validate_plan(plan, entry, few, history, s) == []

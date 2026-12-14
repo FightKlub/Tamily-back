@@ -78,7 +78,7 @@ def _retired(store: Storage, old: dict) -> list[dict]:
         taking = None  # the move never happened
     for t in (old.get("track"), taking):
         if t and t["id"] not in {r["id"] for r in out}:
-            out.append(_track(t))
+            out.append({**_track(t), "colour_hex": old.get("colour_hex") or ""})
     return out
 
 

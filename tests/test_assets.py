@@ -17,6 +17,10 @@ QUOTE = next(e for e in _ENTRIES if e["date"] == "2026-12-15")["quote"]
 TEXTS = Texts(QUOTE, QUOTE.split(" ")[0], "Every town is our town (test)", QUOTE)
 
 
+def _ids(tracks):
+    return [t["id"] for t in tracks]
+
+
 class LiveKaggle:
     """Fake live Kaggle job: counts calls, saves a WAV where the real one would."""
 
@@ -89,7 +93,7 @@ def test_edited_text_gets_fresh_assets(store):
     edited = Texts(TEXTS.quote, TEXTS.author_ta, TEXTS.translation + " ", TEXTS.meaning)
     r = a.resolve(store, "2026-12-20", edited, "sad", "#6B6B3A", live)
     assert not r.reused
-    assert r.retired == [first.assets["track"]]  # Publish records it as used
+    assert [_ids(r.retired)] == [[first.assets["track"]["id"]]]  # Publish records it as used
     assert r.assets["track"]["id"] == "sad-2" and r.assets["colour_hex"] == "#6B6B3A"
     assert store.get("entries/2026-12-20/music.wav") == b"RIFF-sad-2"
 
@@ -98,7 +102,7 @@ def test_regenerate_fresh_never_reuses(store):
     live = LiveKaggle(store)
     first = a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
     r = a.resolve(store, "2026-12-20", TEXTS, "calm", "#C8963E", live, fresh=True)
-    assert not r.reused and r.retired == [first.assets["track"]]
+    assert not r.reused and [_ids(r.retired)] == [[first.assets["track"]["id"]]]
     assert r.assets["track"]["id"] == "calm-1"
 
 
@@ -159,7 +163,7 @@ def test_failed_live_job_after_edit_keeps_the_retired_track(store):
     with pytest.raises(RuntimeError):
         a.resolve(store, "2026-12-20", edited, "proud", "#B5653B", broken)
     r = a.resolve(store, "2026-12-20", edited, "proud", "#B5653B", live)
-    assert r.retired == [first.assets["track"]]
+    assert [_ids(r.retired)] == [[first.assets["track"]["id"]]]
 
 
 def _boom(*args):
@@ -174,7 +178,7 @@ def test_crash_right_after_the_move_never_loses_the_track(store, monkeypatch):
     monkeypatch.undo()
     assert exists(store, "entries/2026-12-20/music.wav")  # moved; pool listing not saved
     r = a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
-    assert {"id": "calm-0", "prompt": "calm prompt", "seed": 1} in r.retired  # recorded as used
+    assert "calm-0" in _ids(r.retired)  # recorded as used
     assert r.assets["track"]["id"] == "calm-1"
 
 
@@ -197,3 +201,12 @@ def test_edit_removes_the_old_short_and_upload_text(store):
     a.resolve(store, "2026-12-20", edited, "calm", "#B5653B", live)
     assert not exists(store, "entries/2026-12-20/short.mp4")
     assert not exists(store, "entries/2026-12-20/upload.txt")
+
+
+def test_retired_track_carries_its_colour(store):
+    """Regenerate fresh: the discarded colour is recorded with the discarded music (brief §9)."""
+    live = LiveKaggle(store)
+    a.resolve(store, "2026-12-20", TEXTS, "calm", "#B5653B", live)
+    r = a.resolve(store, "2026-12-20", TEXTS, "calm", "#C8963E", live, fresh=True)
+    assert r.retired == [{"id": "calm-0", "prompt": "calm prompt", "seed": 1,
+                          "colour_hex": "#B5653B"}]  # fmt: skip

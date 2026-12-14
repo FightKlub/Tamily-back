@@ -82,10 +82,15 @@ def test_channel_handle_is_a_render_fault(styles, sample_texts, music, tmp_path)
     assert ("channel_name", "render") in _fixes(critic(out, texts, "centered_serif", HEX, styles))
 
 
-def test_text_below_centre_is_a_render_fault(good, styles, sample_texts):
+def test_text_below_centre_is_a_render_fault(styles, sample_texts, music, tmp_path):
+    """Measured on the video itself: a Short whose text was drawn low fails, even though the
+    layout the Critic is told about is the normal one."""
     low = copy.deepcopy(styles)
     low["layouts"]["centered_serif"]["block_center_y"] = 0.56
-    assert ("position", "render") in _fixes(critic(good, sample_texts, "centered_serif", HEX, low))
+    out = tmp_path / "low.mp4"
+    render(RenderJob(sample_texts, "centered_serif", HEX, music, out), low)
+    assert ("position", "render") in _fixes(critic(out, sample_texts, "centered_serif", HEX,
+                                                   styles))  # fmt: skip
 
 
 def test_author_not_in_tamil_script(good, styles, sample_texts):

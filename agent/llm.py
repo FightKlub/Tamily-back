@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -20,6 +21,7 @@ API = "https://generativelanguage.googleapis.com/v1beta"
 KEY_FILE = Path.home() / ".tamily" / "gemini-key"
 KEY_CHARS = re.compile(r"[A-Za-z0-9_.\-]+")
 TIMEOUT_S = 60
+WAIT_429_S = 20  # one wait on a rate limit before trying the next model
 
 
 class LLMError(Exception):
@@ -55,7 +57,8 @@ def _default_opener(req: urllib.request.Request, timeout: float):
 
 class GeminiLLM:
     def __init__(self, key: str, models: list[str], opener=_default_opener,
-                 timeout: float = TIMEOUT_S, temperature: float = 0.7):  # fmt: skip
+                 timeout: float = TIMEOUT_S, temperature: float = 0.7,
+                 wait_429_s: float = WAIT_429_S, sleep=time.sleep):  # fmt: skip
         if not models:
             raise LLMError("no Gemini model configured (config/agent.yaml)")
         self._key = key
@@ -64,6 +67,8 @@ class GeminiLLM:
         self.timeout = timeout
         self.temperature = temperature
         self.used_model: str | None = None
+        self.wait_429_s = wait_429_s
+        self._sleep = sleep
 
     def __repr__(self) -> str:
         return f"GeminiLLM(models={self.models!r})"
@@ -106,11 +111,17 @@ class GeminiLLM:
         last: LLMError | None = None
         for model in self.models:
             try:
-                data = self._post(model, body)
+                try:
+                    data = self._post(model, body)
+                except LLMError as e:
+                    if e.status != 429:
+                        raise
+                    self._sleep(self.wait_429_s)  # free-tier per-minute limit: wait once
+                    data = self._post(model, body)
             except LLMError as e:
                 unknown = e.status in (400, 404) and "model" in e.detail.lower()
-                if unknown or (e.status or 0) >= 500:
-                    last = e  # model gone / not free / overloaded: try the next one
+                if unknown or e.status in (403, 429) or (e.status or 0) >= 500:
+                    last = e  # gone / not free / rate-limited / overloaded: try the next one
                     continue
                 raise
             self.used_model = model

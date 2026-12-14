@@ -119,3 +119,20 @@ def test_gemini_retyping_the_quote_is_rejected(plan):
         p, entry.author_en, FakeLLM({"upload_text": [copy, copy]}), load_agent_settings()
     )
     assert fell_back
+
+
+@pytest.mark.parametrize("field,make", [
+    ("title_ta", lambda e: " ".join(e.quote.split(" ")[:2]) + " - x"),  # part of the quote
+    ("title_en", lambda e: "Truth: " + " ".join(e.translation.split(" ")[:5])),  # translation
+    ("line_ta", lambda e: "x " + e.author_ta),  # the locked author name
+])  # fmt: skip
+def test_partial_retypes_are_rejected(plan, field, make):
+    p, entry = plan
+    assert any(f"{field} repeats" in x for x in pub.check_upload({**GOOD, field: make(entry)}, p))
+
+
+def test_discarded_rows_keep_their_colour(plan, agent_cfg):
+    p, _ = plan
+    t0 = {"id": "calm-0", "prompt": "calm prompt", "seed": 4, "colour_hex": "#b5653b"}
+    rows = pub.history_rows(p, {"id": "calm-1", "prompt": "p", "seed": 5}, [t0], False)
+    assert rows[1]["background"] == "#B5653B" and rows[1]["status"] == "discarded"

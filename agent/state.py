@@ -103,3 +103,4 @@ class RunState(TypedDict, total=False):
     upload_fallback: bool
     published: list[str]
     stopped: str | None  # Load job refused the entry (reason)
+    avoid_colours: list[str]  # Regenerate fresh: the colour being replaced

@@ -64,31 +64,41 @@ def build_graph(deps: Deps, reporter: Reporter):
 
     # ------------------------------------------------------------ plan
     def load_job(state):
-        entry = pl.load_entry(state["date"], deps.config_dir)
+        entry = None
         try:
+            entry = pl.load_entry(state["date"], deps.config_dir)
             pl.check_entry(entry, history())
-        except pl.AgentStop as e:
-            return {"entry": entry.model_dump(), "stopped": e.detail, STATUS_KEY: "failed",
-                    "_note": e.detail}  # fmt: skip
+        except (pl.AgentStop, KeyError, ValueError) as e:
+            reason = getattr(e, "detail", None) or f"entry {state['date']} is incomplete: {e}"
+            return {"entry": entry.model_dump() if entry else {}, "stopped": reason,
+                    STATUS_KEY: "failed", "_note": reason}  # fmt: skip
+        avoid = []
+        if state.get("mode") == "fresh":  # Regenerate fresh: never the colour being replaced
+            saved = asset_store.load(deps.store, entry.date) or {}
+            avoid = [saved.get("colour_hex", "")]
         return {"entry": entry.model_dump(), "stopped": None, "director_tries": 0,
-                "attempts": 0, "flagged": False, "retired": [], "fix_asset": None}  # fmt: skip
+                "attempts": 0, "flagged": False, "retired": [], "fix_asset": None,
+                "avoid_colours": [c for c in avoid if c]}  # fmt: skip
 
     def director(state):
         plan, problems = pl.director(entry_of(state), styles, history(), s, deps.llm,
-                                     state.get("simulate"))  # fmt: skip
+                                     state.get("simulate"),
+                                     state.get("avoid_colours", []))  # fmt: skip
         return {"plan": plan, "plan_problems": problems,
                 "director_tries": state.get("director_tries", 0) + 1}  # fmt: skip
 
     def validate(state):
-        problems = pl.validate_plan(state.get("plan"), entry_of(state), styles, history(), s)
+        problems = pl.validate_plan(state.get("plan"), entry_of(state), styles, history(), s,
+                                    state.get("avoid_colours", []))  # fmt: skip
         out = {"plan_problems": problems}
         if problems:
             out[STATUS_KEY], out["_note"] = "failed", "; ".join(problems)[:500]
         return out
 
     def style_default(state):
-        plan = pl.style_default(entry_of(state), styles, history(), s)
-        problems = pl.validate_plan(plan, entry_of(state), styles, history(), s)
+        avoid = state.get("avoid_colours", [])
+        plan = pl.style_default(entry_of(state), styles, history(), s, avoid)
+        problems = pl.validate_plan(plan, entry_of(state), styles, history(), s, avoid)
         if problems:  # the defaults themselves are broken: stop rather than guess
             raise RuntimeError("style defaults invalid: " + "; ".join(problems))
         return {"plan": plan, "plan_problems": [], STATUS_KEY: "fallback",
@@ -99,6 +109,10 @@ def build_graph(deps: Deps, reporter: Reporter):
         plan = Plan(**state["plan"])
         fix = state.get("fix_asset")
         first = not state.get("assets")
+        if first and state.get("mode") == "rerender" and not asset_store.reusable(
+                deps.store, plan.date, asset_store.text_key(plan.texts())):  # fmt: skip
+            raise pl.AgentStop(f"nothing saved for {plan.date} to re-render (cleaned up, or the "
+                               "text was edited): use Create or Regenerate fresh")  # fmt: skip
         fresh = (first and state.get("mode") == "fresh") or fix == "music"
         owner = plan.colour_hex if (plan.owner_colour or not first) else None
         res = asset_store.resolve(deps.store, plan.date, plan.texts(), plan.mood,
