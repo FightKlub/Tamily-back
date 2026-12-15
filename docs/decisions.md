@@ -201,3 +201,15 @@ here with a date. Never decide silently.
   a `running` stage as `stalled` when its heartbeat is over 3 min old (no schedule needed).
   (3) Pool refills show as their own runs (`kind = 'refill'`). (4) Runs + events are kept
   **30 days**; the nightly cleanup deletes older ones.
+- 2026-12-14 — **Owner decided (Phase 7):** (1) the website is hosted on **Cloudflare Pages**
+  (free, no card; GitHub Pages publishes through Actions, blocked by the billing lock). The owner
+  makes a free Cloudflare account and connects Tamily-Front; the same account gives Turnstile.
+  (2) **Create = a job queue in Supabase.** The website's Create/Re-render/Regenerate/Retry put a
+  job in the queue; a worker on the owner's PC (WSL, one command) runs it now; once GitHub is
+  unlocked, Actions takes the same jobs. The website does not change. (3) **Look:** English
+  interface, plain, cream background with the channel's earthy colours as accents, Tiro Tamil for
+  Tamil text, works on phone and PC. (4) **Turnstile CAPTCHA** on login + sign-up in Phase 7.
+- 2026-12-15 — **No Cloudflare account** (owner; replaces Cloudflare Pages + Turnstile of
+  2026-12-14). The website runs on the owner's PC (`http://localhost:3000`) for now and moves to
+  GitHub Pages once the billing lock is lifted. No CAPTCHA for now; before the site goes public:
+  add one or switch sign-ups off. **Phase 7 plan approved** with this change.
