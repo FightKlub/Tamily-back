@@ -52,9 +52,15 @@ export function parseYaml<T>(text: string): T {
   return doc.toJS() as T;
 }
 
+// Character sets by code number: an escape in the source can get lost on the way to Supabase.
+const charSet = (...codes: number[]) => new RegExp(`[${String.fromCharCode(...codes)}]`, "g");
+const INVISIBLE = charSet(0x200b, 0x200c, 0x200d, 0x2060, 0xfeff);
+const LINE_BREAKS = charSet(0x85, 0x2028, 0x2029);
+const ESC = String.fromCharCode(92) + "u"; // backslash + u
+
 // same rule as tools/validate_config.py quote_key: for COMPARING only, never stored
 export function quoteKey(q: string): string {
-  return q.normalize("NFC").replace(/[\u200b\u200c\u200d\u2060\ufeff]/g, "").split(/\s+/)
+  return q.normalize("NFC").replace(INVISIBLE, "").split(/\s+/)
     .filter(Boolean).join(" ");
 }
 
@@ -112,7 +118,7 @@ function quoted(value: string): Scalar {
 function print(doc: Document): string {
   // PyYAML treats these three as line breaks and would fold them into spaces: write them escaped
   return doc.toString({ lineWidth: 0, doubleQuotedAsJSON: true })
-    .replace(/[\u0085\u2028\u2029]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+    .replace(LINE_BREAKS, (c) => ESC + c.charCodeAt(0).toString(16).padStart(4, "0"));
 }
 
 function open(text: string): Document {
