@@ -120,5 +120,19 @@ by a migration after the owner confirms which account is theirs.
   the Kaggle CLI token. No new secret.
 
 ## Progress log
+- 2026-12-15 **Slice 1 done.** Live: job 3 (2099-01-01) queued by SQL → worker claimed it → run 11,
+  8 stages recorded, Short published in 44 s → job `done`; refill and cleanups ran. A dry-run push
+  from the worker's clone is accepted (Windows credential helper works from WSL). A real history
+  push has not happened yet (a trial run adds no row to main).
+- 2026-12-15 **Slice 2 deployed** (Edge Function version 5). 10 Node tests (bytes, comments, locks,
+  PyYAML reads back exactly), Deno type check clean. Live: preflight OK, no login → 401, key as
+  login → 401. Owner actions not yet tried live: they need the owner account.
+  Tests use Node's own runner (`npm test` in `supabase/functions`), not vitest.
+- 2026-12-15 **Slices 3–6 built** in Tamily-Front: build, types, lint clean, 10 vitest tests. The built site
+  was driven in Edge against a stand-in backend (login only when signed out, no access, paused
+  banner, approve lock, Create, problem card, Retry, Copy, 5 s polling, phone width). Not yet
+  tried against the real backend.
+- 2026-12-15 **Slice 7**: `Start Tamily.cmd` in Tamily-Front (build + worker + site). Open: the owner
+  signs up → `app_owner` migration → live acceptance tests.
 
 ## Gate result

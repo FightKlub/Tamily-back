@@ -82,6 +82,10 @@ the website (FightKlub/Tamily-Front), presses Create, downloads the MP4 + upload
 - Status (Phase 6): `agent.run --status auto|db|file` writes runs + stages to Supabase
   (`run_status` / `stage_status` views; stalled = no heartbeat 3 min); `python -m
   agent.status_db cleanup` (30 days). Kaggle steps print `TAMILY_EVENT {...}`; the runner relays.
+- Website (Phase 7): job queue `jobs` → PC worker `wsl -d Ubuntu -- bash scripts/worker.sh` (own
+  clone `~/.tamily-worker/repo`). Edge Function tests: `cd supabase/functions && npm test`; deploy via
+  Supabase MCP (no `\u` escapes in its source: the upload decodes them). Owner start file:
+  `../Tamily-Front/Start Tamily.cmd` (worker + site on localhost:3000).
 - Not installed yet: ffmpeg (Windows), tesseract, gh, supabase CLI (decisions.md §4).
 - Fill in exact commands as they become real. Keep this file < 200 lines.
 
