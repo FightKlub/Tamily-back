@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "yaml": "npm:yaml@2.8.1",
+    "@cfworker/json-schema": "npm:@cfworker/json-schema@4.1.1",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2"
+  }
+}

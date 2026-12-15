@@ -1,0 +1,12 @@
+{
+  "name": "tamily-functions-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@cfworker/json-schema": "4.1.1",
+    "yaml": "2.8.1"
+  }
+}
