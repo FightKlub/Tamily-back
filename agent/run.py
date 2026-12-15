@@ -76,12 +76,13 @@ def main(argv: list[str] | None = None) -> int:
         help="also write this run's history rows here (Actions pushes them)",
     )
     ap.add_argument("--run-dir", type=Path, help="work folder (default runs/<date>-<time>)")
+    ap.add_argument("--run-key", help="status-table id of this run (the worker: job-<id>)")
     ap.add_argument("--status", choices=["auto", "db", "file"], default="auto",
                     help="db = Supabase status table + events.jsonl; file = events.jsonl only; "
                     "auto = db when a Supabase key is available")  # fmt: skip
     a = ap.parse_args(argv)
 
-    run_id = time.strftime(f"{a.date}-%H%M%S")
+    run_id = a.run_key or time.strftime(f"{a.date}-%H%M%S")
     work = a.run_dir or ROOT / "runs" / run_id
     jsonl = JsonlSink(work / "events.jsonl")
     status = "file" if a.status == "auto" and a.local else a.status  # --local: offline run
