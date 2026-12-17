@@ -213,3 +213,12 @@ here with a date. Never decide silently.
   2026-12-14). The website runs on the owner's PC (`http://localhost:3000`) for now and moves to
   GitHub Pages once the billing lock is lifted. No CAPTCHA for now; before the site goes public:
   add one or switch sign-ups off. **Phase 7 plan approved** with this change.
+- 2026-12-17 — **Everything runs on the owner's laptop** (owner; replaces the Kaggle pool,
+  Supabase and the website-on-Supabase plan). Laptop: RTX 3050 Ti 4 GB, 16 GB RAM, i7-11800H,
+  ~34 GB free on C:. (1) Music: **ACE-Step 1.5 turbo DiT, planner LM off, run on the laptop GPU**
+  (4 GB setting: model parts kept in system memory, INT8; makers' 4 GB tier). Benchmark one 18 s
+  track before the plan is rewritten; Stable Audio 3 Small (Community Licence, <$1M revenue) is
+  the backup. Rejected on licence: MusicGen, MAGNeT, YuE, AudioLDM2, Riffusion; too big: DiffRhythm,
+  HeartMuLa, InspireMusic, SongGeneration. (2) **Supabase dropped**: no login, local video folder,
+  local progress; config edits are committed on the laptop and pushed to GitHub. (3) WSL memory
+  raised to 12 GB (`C:\Users\jerom\.wslconfig`). Gemini stays (free, online).

@@ -281,28 +281,13 @@ def upload_local(store: Storage, folder: Path) -> list[str]:
 
 
 def refill_with_status(store: Storage, a) -> dict:
-    """The refill as a run of kind 'refill' in the status table (Phase 6)."""
-    import contextlib
-
+    """The refill, with its steps written to work/status/refill-<time>.jsonl."""
     from agent.events import JsonlSink, Reporter, load_errors
-    from agent.status_db import Heartbeat, SupabaseSink, TeeSink, close_status, open_status
 
     run_key = time.strftime("refill-%Y%m%d-%H%M%S")
-    jsonl = JsonlSink(Path(a.work) / "status" / f"{run_key}.jsonl")
-    db, db_run = open_status("file" if a.local else "auto", run_key, "refill")
-    sink = TeeSink(jsonl, SupabaseSink(db, db_run)) if db else jsonl
-    reporter = Reporter(sink, run_key, load_errors())
-    try:
-        with Heartbeat(db, db_run) if db else contextlib.nullcontext():
-            out = refill(store, a.limit, a.simulate, work=a.work, wait=not a.no_wait,
-                         reporter=reporter)  # fmt: skip
-    except BaseException as e:
-        close_status(db, db_run, "failed", note=f"{type(e).__name__}: {e}"[:500])
-        raise
-    note = out.get("waiting") or (f"pushed {len(out['pushed'])}" if out.get("pushed") else
-                                  f"made {len(out.get('made', []))}")  # fmt: skip
-    close_status(db, db_run, "done", note=note)
-    return out
+    reporter = Reporter(JsonlSink(Path(a.work) / "status" / f"{run_key}.jsonl"), run_key,
+                        load_errors())  # fmt: skip
+    return refill(store, a.limit, a.simulate, work=a.work, wait=not a.no_wait, reporter=reporter)
 
 
 def main(argv: list[str] | None = None) -> int:
