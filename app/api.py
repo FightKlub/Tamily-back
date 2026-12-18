@@ -8,10 +8,11 @@ from pathlib import Path
 
 from agent.llm import LLM
 from app import config_edit as ce
-from app import progress
+from app import files, progress
 from app.draft import draft
 from app.runs import Runs, pid_alive
 from app.server import ApiError, Routes
+from tools.storage import LocalStorage
 from tools.validate_config import DEFAULT_CONFIG, ROOT
 
 
@@ -26,10 +27,21 @@ class AppSettings:
     llm: Callable[[], LLM] | None = None  # tests: a fake Gemini; None = the real one
     alive: Callable[[int], bool] = pid_alive  # tests: fake process check
     command: Callable[[list[str]], list[str]] | None = None  # tests: a fake agent
+    opener: Callable[[str], None] | None = None  # tests: instead of Windows Explorer
+
+
+def output_dir(s: AppSettings) -> Path | None:
+    """Videos\\Tamily (WSL path): the setting, else output_dir in config/agent.yaml."""
+    if s.output:
+        return s.output
+    from agent.state import load_agent_settings
+
+    out = load_agent_settings(s.config_dir).output_dir
+    return Path(out).expanduser() if out else None
 
 
 def make_runs(s: AppSettings) -> Runs:
-    return Runs(s.repo, s.runs, s.store, s.output, s.config_dir, s.push, alive=s.alive,
+    return Runs(s.repo, s.runs, s.store, output_dir(s), s.config_dir, s.push, alive=s.alive,
                 command=s.command)  # fmt: skip
 
 
@@ -77,4 +89,33 @@ def build_routes(s: AppSettings) -> Routes:
     r.add_get("/api/runs", lambda q, b: {"runs": progress.list_runs(s.runs, s.alive),
                                          "active": runs.active()})  # fmt: skip
     r.add_get_prefix("/api/runs/", lambda key, q: run_detail(s, key))
+
+    # files, delete, open folder
+    store = LocalStorage(s.store)
+
+    def get_file(rest: str, q: dict) -> Path:
+        out = output_dir(s)
+        date, _, name = rest.partition("/")
+        if out is None:
+            raise ApiError("no output folder set (output_dir in config/agent.yaml)", 404)
+        return files.output_file(out, date, name)
+
+    def delete(q: dict, b: dict) -> dict:
+        busy = runs.active()
+        busy_date = progress.read_run(s.runs / busy, s.alive)["date"] if busy else None
+        out = files.delete_day(store, output_dir(s), s.config_dir, b.get("date"), busy_date)
+        out["history"] = runs.commit_history()
+        return out
+
+    r.add_get_prefix("/api/files/", get_file)
+    r.add_post("/api/delete", delete)
+    r.add_post("/api/open_folder", lambda q, b: files.open_folder(output_dir(s), b.get("date"),
+                                                                  s.opener))  # fmt: skip
     return r
+
+
+def startup(s: AppSettings) -> dict:
+    """Once when the server starts: 7-day cleanup (tracks recorded first), then commit + push
+    history.json if a run or the cleanup changed it."""
+    gone = files.clean_old(LocalStorage(s.store), s.config_dir)
+    return {"cleaned": gone, "history": make_runs(s).commit_history()}

@@ -174,3 +174,17 @@ def test_open_short_in_output_folder_gives_a_clear_error(plan, tmp_path, monkeyp
     with pytest.raises(OSError, match="is open in another program"):
         pub.publish(store, p, video, "TITLE\n", tmp_path, out)
     assert not any(f.name.endswith(".part") for f in (out / AGENT_DATE).iterdir())
+
+
+def test_flagged_short_gets_a_check_note_and_a_good_one_removes_it(plan, tmp_path):
+    p, _ = plan
+    store = LocalStorage(tmp_path / "b")
+    video = tmp_path / "short.mp4"
+    video.write_bytes(b"mp4")
+    out = tmp_path / "out"
+    faults = [{"check": "ocr", "detail": "quote not readable", "fix": "render"}]
+    files = pub.publish(store, p, video, "TITLE\n", tmp_path, out, faults)
+    note = out / AGENT_DATE / pub.CHECK_NOTE
+    assert str(note) in files and "ocr: quote not readable" in note.read_text("utf-8")
+    pub.publish(store, p, video, "TITLE\n", tmp_path, out, None)
+    assert not note.exists()

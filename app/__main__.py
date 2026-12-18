@@ -6,10 +6,11 @@ Then open http://localhost:3000 in the Windows browser. Ctrl+C stops it.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
-from app.api import AppSettings, build_routes
+from app.api import AppSettings, build_routes, startup
 from app.server import serve
 from tools.validate_config import ROOT
 
@@ -23,6 +24,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--store", type=Path, default=Path("~/.tamily-store"))
     a = ap.parse_args(argv)
     settings = AppSettings(store=a.store.expanduser())
+    from agent.state import load_agent_settings
+
+    key_dir = load_agent_settings(settings.config_dir).key_dir
+    if key_dir and not os.environ.get("TAMILY_KEY_DIR"):
+        os.environ["TAMILY_KEY_DIR"] = key_dir  # Gemini key folder (docs/secrets.md); runs inherit
+    done = startup(settings)
+    if done["cleaned"]:
+        print(f"Cleaned {len(done['cleaned'])} work file(s) older than 7 days.", flush=True)
+    if done["history"].get("push_note"):
+        print(done["history"]["push_note"], flush=True)
     site = a.site if (a.site / "index.html").is_file() else None
     if site is None:
         print(f"No built app at {a.site} (npm run build in Tamily-Front): API only.",
