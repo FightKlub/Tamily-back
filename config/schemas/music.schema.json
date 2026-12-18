@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "music.yaml (ACE-Step on the laptop)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["acestep_dir", "model", "steps", "offload_to_cpu", "quantization", "gen_seconds",
+               "speed", "target_lufs", "timeout_s"],
+  "properties": {
+    "acestep_dir": {"type": "string", "minLength": 1},
+    "model": {"type": "string", "pattern": "^acestep-v15-[a-z0-9-]+$"},
+    "steps": {"type": "integer", "minimum": 1, "maximum": 100},
+    "offload_to_cpu": {"type": "boolean"},
+    "quantization": {"enum": [null, "int8_weight_only", "fp8_weight_only", "w8a8_dynamic"]},
+    "gen_seconds": {"type": "number", "minimum": 17, "maximum": 60},
+    "speed": {"type": "number", "minimum": 0.5, "maximum": 1.0},
+    "target_lufs": {"type": "number", "minimum": -30, "maximum": -6},
+    "timeout_s": {"type": "integer", "minimum": 60, "maximum": 3600}
+  }
+}

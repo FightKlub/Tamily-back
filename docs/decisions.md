@@ -222,3 +222,7 @@ here with a date. Never decide silently.
   HeartMuLa, InspireMusic, SongGeneration. (2) **Supabase dropped**: no login, local video folder,
   local progress; config edits are committed on the laptop and pushed to GitHub. (3) WSL memory
   raised to 12 GB (`C:\Users\jerom\.wslconfig`). Gemini stays (free, online).
+- 2026-12-18 — **Phase 5 plan approved** (owner, after listening to the two test tracks: music is
+  fine). Benchmark: ~2.5 min per track on the laptop (offload + INT8); tracks end in silence, so
+  ask for 22 s and keep 15 s. Planner LM is never downloaded. **Output folder:**
+  `C:\Users\jerom\Videos\Tamily\<date>\` (short.mp4 + upload.txt). No ready-made stock needed.
