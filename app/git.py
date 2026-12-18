@@ -34,20 +34,17 @@ def commit_file(repo: Path, path: Path, message: str) -> str | None:
         return _git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
 
 
+NOT_PUSHED = "Saved on the laptop; not sent to GitHub yet ({}). It goes with the next save."
+
+
 def push(repo: Path) -> tuple[bool, str | None]:
     """(pushed, note for the owner if not)."""
     with LOCK:
         try:
             p = _git(repo, "push", "-q", timeout=PUSH_TIMEOUT_S)
         except subprocess.TimeoutExpired:
-            return (
-                False,
-                "Saved on the laptop; not sent to GitHub yet (no answer). It goes with the next save.",
-            )  # noqa: E501
+            return False, NOT_PUSHED.format("no answer")
         if p.returncode == 0:
             return True, None
         tail = (p.stderr or p.stdout).strip().splitlines()[-1:] or [""]
-        return (
-            False,
-            f"Saved on the laptop; not sent to GitHub yet ({tail[0][:200]}). It goes with the next save.",
-        )  # noqa: E501
+        return False, NOT_PUSHED.format(tail[0][:200])
