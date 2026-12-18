@@ -8,8 +8,10 @@ from pathlib import Path
 
 from agent.llm import LLM
 from app import config_edit as ce
+from app import progress
 from app.draft import draft
-from app.server import Routes
+from app.runs import Runs, pid_alive
+from app.server import ApiError, Routes
 from tools.validate_config import DEFAULT_CONFIG, ROOT
 
 
@@ -22,6 +24,22 @@ class AppSettings:
     runs: Path = field(default_factory=lambda: ROOT / "runs")
     push: bool = True  # tests: commit only
     llm: Callable[[], LLM] | None = None  # tests: a fake Gemini; None = the real one
+    alive: Callable[[int], bool] = pid_alive  # tests: fake process check
+    command: Callable[[list[str]], list[str]] | None = None  # tests: a fake agent
+
+
+def make_runs(s: AppSettings) -> Runs:
+    return Runs(s.repo, s.runs, s.store, s.output, s.config_dir, s.push, alive=s.alive,
+                command=s.command)  # fmt: skip
+
+
+def run_detail(s: AppSettings, key: str) -> dict:
+    if not key or "/" in key or ".." in key or "\\" in key:
+        raise ApiError("run not found", 404)
+    r = progress.read_run(s.runs / key, s.alive)
+    if r is None:
+        raise ApiError("run not found", 404)
+    return r
 
 
 def _gemini(s: AppSettings) -> Callable[[], LLM]:
@@ -50,4 +68,13 @@ def build_routes(s: AppSettings) -> Routes:
     # Draft with Gemini
     r.add_post("/api/draft", lambda q, b: draft(b.get("quote"), b.get("author"), b.get("source"),
                                                 s.llm or _gemini(s)))  # fmt: skip
+
+    # runs + progress
+    runs = make_runs(s)
+    r.add_post("/api/create", lambda q, b: runs.create(b.get("date"), b.get("mode", "create"),
+                                                       b.get("simulate")))  # fmt: skip
+    r.add_post("/api/retry", lambda q, b: runs.retry(b.get("run"), b.get("stage")))
+    r.add_get("/api/runs", lambda q, b: {"runs": progress.list_runs(s.runs, s.alive),
+                                         "active": runs.active()})  # fmt: skip
+    r.add_get_prefix("/api/runs/", lambda key, q: run_detail(s, key))
     return r

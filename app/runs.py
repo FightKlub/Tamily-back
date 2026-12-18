@@ -1,0 +1,153 @@
+"""Runs from the app (brief §5, §9; Phase 6 slice 4): Generate / Re-render / Regenerate fresh /
+Retry stage, one run at a time (owner 2026-12-19: a second Generate is refused).
+
+Each run is `python -m agent.run` in its own process (and session, so it keeps going if the
+server restarts). Files in runs/<run>/:
+    run.json      written by the server at start: date, mode, pid, started, retry_from
+    events.jsonl  the agent's status events            heartbeat  touched every 30 s
+    agent.log     the agent's output                   result.json written by the agent at the end
+After a run, config/history.json is committed and pushed if it changed.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+from app import git
+from app.config_edit import is_date
+from app.server import ApiError
+
+MODES = ("create", "rerender", "fresh")
+BUILD_STAGES = {"render", "critic", "retry_router", "human_review", "upload_text", "publish"}
+SIMULATIONS = {"director_invalid", "critic_render", "critic_render_once", "critic_asset",
+               "critic_asset_once", "llm_down", "llm_429", "unknown_error", "music_no_gpu",
+               "music_oom"}  # fmt: skip
+BUSY = "A Short is being made ({}): wait until it finishes."
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def read_json(path: Path) -> dict | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def pid_alive(pid: int) -> bool:
+    """Is this pid still our agent? (A reused pid of another program does not count.)"""
+    try:
+        cmd = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:
+        return False
+    return b"agent.run" in cmd
+
+
+def retry_mode(original_mode: str, stage: str) -> str:
+    """Retry from a build stage = re-render with the saved music + colour; from an earlier
+    stage = the run's own mode again (its saved assets are reused when the text is the same)."""
+    return "rerender" if stage in BUILD_STAGES else original_mode
+
+
+class Runs:
+    def __init__(self, repo: Path, runs_dir: Path, store: Path, output: Path | None,
+                 config_dir: Path, push: bool = True, python: str = sys.executable,
+                 alive: Callable[[int], bool] = pid_alive,
+                 command: Callable[[list[str]], list[str]] | None = None):  # fmt: skip
+        self.repo, self.dir, self.store, self.output = repo, runs_dir, store, output
+        self.config_dir, self.push, self.python, self.alive = config_dir, push, python, alive
+        self.command = command  # tests: replace the agent command
+        self._lock = threading.Lock()
+
+    # ------------------------------------------------------------ state
+    def active(self) -> str | None:
+        """The run still going, if any (also one started before a server restart)."""
+        if not self.dir.is_dir():
+            return None
+        for d in sorted(self.dir.iterdir(), reverse=True):
+            info = read_json(d / "run.json")
+            if info and not (d / "result.json").exists() and self.alive(int(info["pid"])):
+                return d.name
+        return None
+
+    # ------------------------------------------------------------ start
+    def create(self, date: object, mode: object = "create", simulate: object = None) -> dict:
+        if not is_date(date):
+            raise ApiError("the date must be a real day, YYYY-MM-DD")
+        if mode not in MODES:
+            raise ApiError(f"mode must be one of {', '.join(MODES)}")
+        if simulate is not None and simulate not in SIMULATIONS:
+            raise ApiError("unknown simulation")
+        return self._start(str(date), str(mode), simulate, None)
+
+    def retry(self, run_key: object, stage: object) -> dict:
+        info = read_json(self.dir / str(run_key) / "run.json") if isinstance(run_key, str) \
+            and "/" not in run_key and ".." not in run_key else None  # fmt: skip
+        if info is None:
+            raise ApiError("run not found", 404)
+        if not isinstance(stage, str) or not stage:
+            raise ApiError("which stage to retry?")
+        mode = retry_mode(info["mode"], stage)
+        return self._start(info["date"], mode, None, {"run": run_key, "stage": stage})
+
+    def _start(self, date: str, mode: str, simulate, retry_from: dict | None) -> dict:
+        with self._lock:
+            busy = self.active()
+            if busy:
+                raise ApiError(BUSY.format(busy), 409)
+            key = time.strftime(f"{date}-%H%M%S")
+            work = self.dir / key
+            n = 1
+            while work.exists():  # two starts in the same second
+                n += 1
+                work = self.dir / f"{key}-{n}"
+            key = work.name
+            work.mkdir(parents=True)
+            cmd = [self.python, "-m", "agent.run", "--date", date, "--mode", mode, "--run-key",
+                   key, "--run-dir", str(work), "--store", str(self.store),
+                   "--config", str(self.config_dir)]  # fmt: skip
+            if self.output:
+                cmd += ["--output", str(self.output)]
+            if simulate:
+                cmd += ["--simulate", str(simulate)]
+            if self.command:
+                cmd = self.command(cmd)
+            log = (work / "agent.log").open("wb")
+            proc = subprocess.Popen(cmd, cwd=self.repo, stdout=log, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL,
+                                    start_new_session=os.name == "posix")  # fmt: skip
+            log.close()
+            info = {"run": key, "date": date, "mode": mode, "pid": proc.pid, "started": now_iso(),
+                    "retry_from": retry_from, "simulate": simulate}  # fmt: skip
+            (work / "run.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+        threading.Thread(target=self._wait, args=(proc, work), daemon=True).start()
+        return {"run": key, "mode": mode}
+
+    def _wait(self, proc: subprocess.Popen, work: Path) -> None:
+        code = proc.wait()
+        if not (work / "result.json").exists():  # killed, or crashed before it could write
+            info = read_json(work / "run.json") or {}
+            info["exit_code"] = code
+            (work / "run.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+        self.commit_history()
+
+    # ------------------------------------------------------------ history
+    def commit_history(self) -> dict:
+        """Commit + push config/history.json if a run changed it (idempotent: also at start)."""
+        path = self.config_dir / "history.json"
+        try:
+            commit = git.commit_file(self.repo, path, "History: Shorts made in the app")
+        except (RuntimeError, ValueError, OSError) as e:
+            return {"commit": None, "pushed": False, "push_note": f"history not committed: {e}"}
+        pushed, note = git.push(self.repo) if (commit and self.push) else (False, None)
+        return {"commit": commit, "pushed": pushed, "push_note": note}

@@ -176,8 +176,9 @@ def build_graph(deps: Deps, reporter: Reporter):
 
     def publish(state):
         plan = Plan(**state["plan"])
+        flagged = (state.get("faults") or []) if state.get("flagged") else None
         files = pub.publish(deps.store, plan, Path(state["video"]), state["upload_text"],
-                            deps.workdir, deps.output_dir)  # fmt: skip
+                            deps.workdir, deps.output_dir, flagged)  # fmt: skip
         rows = pub.history_rows(plan, state["assets"]["track"], state.get("retired", []),
                                 state.get("flagged", False))  # fmt: skip
         pub.append_history(rows, deps.config_dir)

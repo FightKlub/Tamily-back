@@ -14,3 +14,5 @@ template_hashtags:     # owner 2026-12-14: used in the fallback upload.txt (and 
 # owner 2026-12-18: each finished Short (short.mp4 + upload.txt) goes to <output_dir>/<date>/.
 # WSL path of C:\Users\jerom\Videos\Tamily (the agent runs in WSL).
 output_dir: /mnt/c/Users/jerom/Videos/Tamily
+# WSL path of the folder holding gemini-key (docs/secrets.md); the app server passes it on.
+key_dir: /mnt/c/Users/jerom/.tamily

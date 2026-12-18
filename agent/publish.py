@@ -185,8 +185,20 @@ def append_history(rows: list[dict], config_dir: Path = DEFAULT_CONFIG) -> list[
     return kept
 
 
+CHECK_NOTE = "CHECK-BEFORE-UPLOAD.txt"  # owner 2026-12-19: marks a flagged Short in its folder
+
+
+def check_note(faults: list[dict]) -> str:
+    lines = ["This Short still failed the automatic check after 2 retries.",
+             "Watch it before uploading. What the check found:", ""]  # fmt: skip
+    lines += [f"- {f.get('check')}: {f.get('detail')}" for f in faults] or ["- (no details)"]
+    return "\n".join(lines) + "\n"
+
+
 def publish(store: Storage, plan: Plan, video: Path, upload: str, workdir: Path,
-            output_dir: Path | None = None) -> list[str]:  # fmt: skip
+            output_dir: Path | None = None, flagged_faults: list[dict] | None = None) -> list[str]:
+    """`flagged_faults` (a flagged Short) adds CHECK-BEFORE-UPLOAD.txt next to it; a later
+    Short of that day that passed removes the note."""
     folder = entry_prefix(plan.date)  # also checks the date: no path tricks in the output folder
     txt = Path(workdir) / "upload.txt"
     txt.write_bytes(upload.encode("utf-8"))  # exact bytes: no Windows newline translation
@@ -206,4 +218,10 @@ def publish(store: Storage, plan: Plan, video: Path, upload: str, workdir: Path,
                 raise OSError(f"{out / src.name}: {src.name} is open in another program and "
                               f"cannot be replaced ({e.strerror})") from e  # fmt: skip
             files.append(str(out / src.name))
+        note = out / CHECK_NOTE
+        if flagged_faults is not None:
+            note.write_bytes(check_note(flagged_faults).encode("utf-8"))
+            files.append(str(note))
+        elif note.exists():
+            note.unlink()
     return files

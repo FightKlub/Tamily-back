@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -95,6 +96,55 @@ def main(argv: list[str] | None = None) -> int:
 
     run_id = a.run_key or time.strftime(f"{a.date}-%H%M%S")
     work = a.run_dir or ROOT / "runs" / run_id
+    work.mkdir(parents=True, exist_ok=True)
+    with Heartbeat(work / "heartbeat"):
+        try:
+            summary = _make(a, run_id, work)
+        except Exception as e:  # the app shows the failed stage from events.jsonl
+            write_result(work, {"state": "failed", "error": str(e)[-1500:]})
+            raise
+    write_result(work, {"state": "stopped" if summary["stopped"] else "done", **summary})
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 1 if summary["stopped"] else 0
+
+
+HEARTBEAT_S = 30  # brief §9: no sign of life for 3 min -> the app shows "stalled"
+
+
+class Heartbeat:
+    """Touches `path` every 30 s while the run lives: the app tells running from stalled."""
+
+    def __init__(self, path: Path, every: float = HEARTBEAT_S):
+        self.path, self.every, self._stop = Path(path), every, threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="heartbeat", daemon=True)
+
+    def _loop(self) -> None:
+        while True:
+            try:
+                self.path.write_text(now_iso(), encoding="utf-8")
+            except OSError:
+                pass  # status only: never stops the run
+            if self._stop.wait(self.every):
+                return
+
+    def __enter__(self) -> Heartbeat:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._stop.set()
+        self._thread.join(timeout=5)
+
+
+def write_result(work: Path, result: dict) -> None:
+    """runs/<run>/result.json: written once, when the run ends (the app's 'finished' signal)."""
+    tmp = work / "result.json.part"
+    tmp.write_text(json.dumps({**result, "ended": now_iso()}, ensure_ascii=False, indent=2),
+                   encoding="utf-8")  # fmt: skip
+    tmp.replace(work / "result.json")
+
+
+def _make(a, run_id: str, work: Path) -> dict:
     reporter = Reporter(JsonlSink(work / "events.jsonl"), run_id, load_errors(a.config))
     settings = load_agent_settings(a.config)
     llm = FakeLLM(FAKE_ANSWERS) if a.fake_llm else GeminiLLM(load_gemini_key(), settings.models)
@@ -118,8 +168,7 @@ def main(argv: list[str] | None = None) -> int:
 
         write_rows(state["history_rows"], a.history_out)
         summary["history_out"] = str(a.history_out)
-    print(json.dumps(summary, indent=2, ensure_ascii=False))
-    return 1 if state.get("stopped") else 0
+    return summary
 
 
 if __name__ == "__main__":

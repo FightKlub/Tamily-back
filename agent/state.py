@@ -71,6 +71,7 @@ class AgentSettings:
     llm_attempts: int = 2
     template_hashtags: list[str] = field(default_factory=lambda: ["#Tamil", "#Shorts"])
     output_dir: str = ""  # finished Shorts: <output_dir>/<date>/ ("" = store only)
+    key_dir: str = ""  # folder of gemini-key (the app sets TAMILY_KEY_DIR from it)
 
     @property
     def models(self) -> list[str]:
