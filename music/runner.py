@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
+import signal
 import subprocess
 import sys
 import threading
@@ -110,6 +112,10 @@ def make_track(prompt: str, seed: int, out_dir: Path, settings: dict, run_id: st
         cmd = [str(python), str(GENERATOR)]
     else:
         cwd = out_dir
+    # Offline: a missing model file must fail ("could not load the model"), never trigger a big
+    # download in the middle of a Generate (ACE-Step would fetch the whole repo, planner LM too).
+    env = {**os.environ, "HF_HUB_OFFLINE": "1", "PYTHONUNBUFFERED": "1"}
+    posix = os.name == "posix"
     job = {"run_id": run_id, "prompt": prompt, "seed": int(seed),
            **{k: settings[k] for k in ("gen_seconds", "steps", "model", "offload_to_cpu",
                                        "quantization", "speed", "target_lufs")}}  # fmt: skip
@@ -123,14 +129,23 @@ def make_track(prompt: str, seed: int, out_dir: Path, settings: dict, run_id: st
 
     proc = subprocess.Popen([*cmd, str(job_file), str(out_dir)], cwd=cwd, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                            errors="replace")  # fmt: skip
+                            errors="replace", env=env, start_new_session=posix)  # fmt: skip
     timed_out = threading.Event()
 
-    def kill() -> None:
-        timed_out.set()
-        proc.kill()
+    def kill() -> None:  # the whole process group: a helper child must not keep the pipe open
+        if posix:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        else:
+            proc.kill()
 
-    timer = threading.Timer(float(settings["timeout_s"]), kill)
+    def on_timeout() -> None:
+        timed_out.set()
+        kill()
+
+    timer = threading.Timer(float(settings["timeout_s"]), on_timeout)
     timer.start()
     tail: deque[str] = deque(maxlen=40)
     try:
@@ -147,7 +162,7 @@ def make_track(prompt: str, seed: int, out_dir: Path, settings: dict, run_id: st
     finally:
         timer.cancel()
         if proc.poll() is None:
-            proc.kill()
+            kill()
     (out_dir / "generate.log").write_text("\n".join(tail) + "\n", encoding="utf-8")
     if timed_out.is_set():
         raise MusicError("timeout", f"no track after {settings['timeout_s']} s (GPU stuck?); "
@@ -168,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=ROOT / "runs" / "music-test")
     a = ap.parse_args(argv)
     settings = load_settings()
-    seed = a.seed or pick_seed(a.prompt, set())
+    seed = a.seed if a.seed is not None else pick_seed(a.prompt, set())
     try:
         wav, m = make_track(
             a.prompt,

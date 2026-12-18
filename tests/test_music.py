@@ -198,3 +198,32 @@ def test_pick_seed_never_reuses_a_pair_or_its_retry():
     used = {("p", 10), ("p", 21)}
     assert pick_seed("p", used, Fixed([10, 20, 30])) == 30  # 10 used; 20's retry (21) used
     assert pick_seed("other", used, Fixed([10])) == 10  # another prompt may use seed 10
+
+
+# ---------------------------------------------------------------- gate review fixes
+
+
+def test_model_load_failure_is_not_retried(tmp_path):
+    from music.generate import ModelLoadError
+
+    calls = []
+
+    def broken(prompt, seed, seconds, out_dir):
+        calls.append(seed)
+        raise ModelLoadError("ACE-Step could not load the model:\nmissing vae")
+
+    m = run(JOB, tmp_path, gpu_check=fake_gpu, generate=broken)
+    assert calls == [7] and m["attempts"] == 1 and m["failed_stage"] == "music_gen"
+    assert m["error"].startswith("ACE-Step could not load the model")
+    assert m["prompt"] == JOB["prompt"]
+
+
+def test_runner_runs_the_child_offline(tmp_path):
+    probe = [
+        sys.executable,
+        "-c",
+        "import os; print('OFFLINE=' + os.environ.get('HF_HUB_OFFLINE', ''))",
+    ]
+    with pytest.raises(MusicError) as e:
+        make_track("x", 1, tmp_path, SETTINGS, "r7", cmd=probe)
+    assert "OFFLINE=1" in e.value.report  # a missing model file can never start a big download

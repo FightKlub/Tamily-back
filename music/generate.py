@@ -30,6 +30,10 @@ JOB_KEYS = ("run_id", "prompt", "seed", "gen_seconds", "steps", "model", "offloa
             "quantization", "speed", "target_lufs")  # fmt: skip
 
 
+class ModelLoadError(RuntimeError):
+    """The model itself would not load: retrying with another seed cannot help."""
+
+
 def emit(stage: str, status: str, error: str | None = None) -> None:
     ev = {"stage": stage, "status": status, "t": round(time.time(), 1)}
     if error:
@@ -40,7 +44,8 @@ def emit(stage: str, status: str, error: str | None = None) -> None:
 def new_manifest(run_id: str) -> dict:
     return {"run_id": run_id, "ok": False, "failed_stage": None, "error": None,
             "steps": {s: "pending" for s in STEPS}, "attempts": 0, "seed": None, "gpu": None,
-            "flags": None, "output": None, "timings_s": {}, "peak_gpu_gb": None}  # fmt: skip
+            "flags": None, "output": None, "timings_s": {}, "peak_gpu_gb": None,
+            "prompt": None}  # fmt: skip
 
 
 def write_manifest(m: dict, out_dir: Path) -> Path:
@@ -107,12 +112,17 @@ class AceStep:
             quantization=self.job["quantization"],
         )  # fmt: skip
         if not ok:  # ACE-Step returns its error instead of raising
-            raise RuntimeError(f"ACE-Step could not load the model:\n{str(msg)[-2000:]}")
+            raise ModelLoadError(f"ACE-Step could not load the model:\n{str(msg)[-1000:]}")
         self.handler = h
 
     def __call__(self, prompt: str, seed: int, seconds: float, out_dir: Path) -> Path:
         if self.handler is None:
-            self._load()
+            try:
+                self._load()
+            except ModelLoadError:
+                raise
+            except Exception as e:  # import errors, missing files, ...
+                raise ModelLoadError(f"ACE-Step could not load the model:\n{str(e)[-1000:]}") from e
         from acestep.inference import GenerationConfig, GenerationParams, generate_music
 
         params = GenerationParams(caption=prompt, lyrics="[Instrumental]", duration=seconds,
@@ -148,7 +158,7 @@ def run(job: dict, out_dir: Path, gpu_check=real_gpu_check, generate=None) -> di
         prompt, seconds, seed = str(job["prompt"]), float(job["gen_seconds"]), int(job["seed"])
         speed, lufs = float(job["speed"]), float(job["target_lufs"])
         simulate = job.get("simulate")
-        m["seed"], m["steps"]["job"] = seed, "ok"
+        m["seed"], m["prompt"], m["steps"]["job"] = seed, prompt, "ok"
     except (KeyError, TypeError, ValueError) as e:
         return finish(_fail(m, "job", f"bad job.json: {e!r}"))
     generate = generate or AceStep(job)
@@ -176,6 +186,9 @@ def run(job: dict, out_dir: Path, gpu_check=real_gpu_check, generate=None) -> di
             raw = generate(prompt, seed + attempt - 1, seconds, out_dir / "raw")
             m["timings_s"]["music_gen"] = round(time.time() - tg, 1)
             m["seed"] = seed + attempt - 1
+            break
+        except ModelLoadError as e:  # another seed cannot help: report the model's own message
+            last_err = str(e)
             break
         except Exception:  # noqa: BLE001
             last_err = traceback.format_exc()

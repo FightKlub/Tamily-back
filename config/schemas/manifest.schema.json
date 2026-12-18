@@ -148,6 +148,18 @@
     },
     "timings_s": {
       "type": "object"
+    },
+    "prompt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "peak_gpu_gb": {
+      "type": [
+        "number",
+        "null"
+      ]
     }
   }
 }

@@ -101,3 +101,24 @@ server, which commits and pushes config edits anyway (one place for git).
   `settings.json` deny rules, `.gitignore`), which still protect old keys.
 
 ## Gate result
+**2026-12-19 — PASS** (verifier: 0 failing, 0 not run; reviewer: no blocking findings).
+
+| Test | Result |
+|---|---|
+| one track = processed music at −14 LUFS, no vocals, no silence in the 15 s used | **pass** — gate track 157 s, −14.0 LUFS (re-measured), 0 s silence in the first 15 s; owner listened to the test tracks and the test Short ("good", 2026-12-18); gate track at `C:\Users\jerom\Music\Tamily-test\gate-track.wav` |
+| peak GPU memory fits 4 GB | **pass** — ran on the 4 GB card every time; torch peak 4.48 GB (driver lends shared memory, documented above) |
+| forced failures give a problem report | **pass** — test_music.py (no GPU, OOM, error, timeout, crash, missing install); errors.yaml gives cause + fix for each |
+| retry of the same entry reuses its music | **pass** — pytest + real rerender on the trial entry: no `music_gen` / `music:*` events, "reused saved assets", same track id; MP4 1080×1920, 30 fps, H.264 + AAC, 15.0 s |
+| a different entry never gets another entry's music | **pass** — test_assets.py (other date, copied assets.json) |
+| prompt + seed in history never made again | **pass** — test_music.py seeds + test_run_music.py (history + every entry's tracks combined) |
+| static + suites | **pass** — ruff, format, config OK; WSL 235 → 239 passed / 1 skipped after the fixes; Windows all pass |
+| leftovers / planner LM | **pass** — no code mentions Kaggle/Supabase; no planner LM files on disk |
+
+Reviewer findings fixed right after the gate (all non-blocking): the music process runs with
+`HF_HUB_OFFLINE=1` (a missing model file fails instead of downloading the whole repo incl. the
+planner LM; real track re-checked offline: 151 s, −14.1 LUFS); errors.yaml matches `HTTP 429`
+(not any "429" in a traceback); a model-load failure is not retried with another seed; the
+music process and its children are stopped together on timeout; an output file open in a
+player gives a clear "close the player" error and leaves no part file; the manifest records the
+prompt; `--seed 0` works; a test for `local_music`. Open for the owner: automatic cleanup of the
+local store (the 7-day job ran in Actions) and marking a flagged Short in the output folder.

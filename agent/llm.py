@@ -44,8 +44,8 @@ def load_gemini_key(env: dict | None = None, key_file: Path = KEY_FILE) -> str:
     if not key and key_file.is_file():
         key = key_file.read_text(encoding="utf-8").strip()
     if not key:
-        raise LLMError("no Gemini key: set the GEMINI_API_KEY secret (Actions) or save it to "
-                       "~/.tamily/gemini-key (docs/secrets.md)")  # fmt: skip
+        raise LLMError("no Gemini key: save it to C:\\Users\\jerom\\.tamily\\gemini-key with the "
+                       "PowerShell command in docs/secrets.md")  # fmt: skip
     if not KEY_CHARS.fullmatch(key):
         raise LLMError("the Gemini key has unexpected characters: copy it again")
     return key

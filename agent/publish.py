@@ -199,6 +199,11 @@ def publish(store: Storage, plan: Plan, video: Path, upload: str, workdir: Path,
         for src in (Path(video), txt):
             tmp = out / f".{src.name}.part"  # a half-copied file never looks finished
             shutil.copyfile(src, tmp)
-            tmp.replace(out / src.name)
+            try:
+                tmp.replace(out / src.name)
+            except OSError as e:  # Windows keeps a file that is open in a player locked
+                tmp.unlink(missing_ok=True)
+                raise OSError(f"{out / src.name}: {src.name} is open in another program and "
+                              f"cannot be replaced ({e.strerror})") from e  # fmt: skip
             files.append(str(out / src.name))
     return files

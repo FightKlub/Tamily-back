@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -154,3 +155,22 @@ def test_discarded_rows_keep_their_colour(plan, agent_cfg):
     t0 = {"id": "calm-0", "prompt": "calm prompt", "seed": 4, "colour_hex": "#b5653b"}
     rows = pub.history_rows(p, {"id": "calm-1", "prompt": "p", "seed": 5}, [t0], False)
     assert rows[1]["background"] == "#B5653B" and rows[1]["status"] == "discarded"
+
+
+def test_open_short_in_output_folder_gives_a_clear_error(plan, tmp_path, monkeypatch):
+    p, _ = plan
+    store = LocalStorage(tmp_path / "b")
+    video = tmp_path / "short.mp4"
+    video.write_bytes(b"mp4")
+    out = tmp_path / "out"
+    real_replace = Path.replace
+
+    def locked(self, target):
+        if Path(target).name == "short.mp4":
+            raise PermissionError(13, "Permission denied")
+        return real_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", locked)
+    with pytest.raises(OSError, match="is open in another program"):
+        pub.publish(store, p, video, "TITLE\n", tmp_path, out)
+    assert not any(f.name.endswith(".part") for f in (out / AGENT_DATE).iterdir())
