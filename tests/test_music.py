@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -20,6 +22,7 @@ from music.runner import (
     used_pairs,
 )
 from tests.conftest import needs_ffmpeg
+from tools.validate_config import ROOT
 
 SETTINGS = load_settings()
 JOB = {"run_id": "r1", "prompt": "slow veena and flute, no vocals", "seed": 7,
@@ -227,3 +230,35 @@ def test_runner_runs_the_child_offline(tmp_path):
     with pytest.raises(MusicError) as e:
         make_track("x", 1, tmp_path, SETTINGS, "r7", cmd=probe)
     assert "OFFLINE=1" in e.value.report  # a missing model file can never start a big download
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="PR_SET_PDEATHSIG is Linux")
+def test_music_process_dies_with_the_agent(tmp_path):
+    """A killed run must not leave ACE-Step holding the GPU."""
+    parent = tmp_path / "parent.py"
+    parent.write_text(
+        "import os, subprocess, sys, time\n"
+        "from music.runner import _die_with_parent\n"
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'],\n"
+        "                     start_new_session=True, preexec_fn=_die_with_parent(os.getpid()))\n"
+        "print(p.pid, flush=True)\n"
+        "time.sleep(60)\n",
+        "utf-8",
+    )
+    proc = subprocess.Popen([sys.executable, str(parent)], stdout=subprocess.PIPE, text=True,
+                            cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT)})  # fmt: skip
+    child = int(proc.stdout.readline())
+    proc.kill()
+    proc.wait()
+
+    def gone() -> bool:
+        try:
+            return Path(f"/proc/{child}/stat").read_text().split()[2] == "Z"
+        except OSError:  # gone, or going (ESRCH)
+            return True
+
+    for _ in range(50):
+        if gone():
+            break
+        time.sleep(0.1)
+    assert gone()

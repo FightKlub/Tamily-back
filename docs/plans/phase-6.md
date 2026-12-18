@@ -109,5 +109,24 @@ None new. Gemini key stays in `C:\Users\jerom\.tamily\gemini-key` (docs/secrets.
 reads it only to call Gemini and never sends it to the browser or a log.
 
 ## Progress log
+- 2026-12-19 slices 1-6 built and pushed (5b8fcbd, 620fe12, 9e5fd65, 773a808, a6275aa).
+- 2026-12-19 real checks through the real server (`app.api` on :3010 in WSL, trial copy of
+  config with the 2099-01-01 entry, own store + Videos folder; nothing committed):
+  - **Generate:** `fresh` run done in 168 s (director 6 s, ACE-Step 130 s, render 8 s), every
+    stage listed with status + duration; `/api/files/2099-01-01/short.mp4` 200 (571 kB), upload.txt 200.
+    upload_text fell back to the template (Gemini repeated author_ta: the safety check, as designed).
+  - **Second Generate during it:** 409 "A Short is being made (...): wait until it finishes."
+  - **Killed run:** agent process group killed at render -> `stalled` at once (process gone), with
+    cause + "Retry stage" fix; the app accepts a new run after.
+  - **Killed during music:** the ACE-Step process used to outlive the agent (own session) and would
+    keep the GPU busy. Fixed: it gets PR_SET_PDEATHSIG (music/runner.py); real check: killed during
+    music_gen -> no music process left, run shows `stalled`. Test: test_music_process_dies_with_the_agent.
+  - **Known error** (`--simulate music_no_gpu`): failed at music:gpu_check with errors.yaml cause
+    ("GPU is not visible to WSL") + fix.
+  - **Unknown error** (`--simulate unknown_error`, after a create): render failed, row shows the
+    agent.log tail ending in the RuntimeError.
+  - **Delete:** removed the day's work files and its Videos folder (`videos left: False`); no
+    agent or music process left after any check.
+- Full WSL suite after the fixes: 301 passed, 1 skipped (live Gemini test).
 
 ## Gate result

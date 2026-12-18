@@ -97,6 +97,22 @@ def check_manifest(out_dir: Path, run_id: str, config_dir: Path = DEFAULT_CONFIG
     return m
 
 
+def _die_with_parent(parent: int) -> Callable[[], None] | None:
+    """Linux: the music process gets SIGKILL when the agent dies (killed run, Stop), so no
+    orphan keeps the 4 GB GPU busy for the next Generate."""
+    if not sys.platform.startswith("linux"):
+        return None
+
+    def setup() -> None:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
+        if os.getppid() != parent:  # the agent died before prctl
+            os._exit(1)
+
+    return setup
+
+
 def make_track(prompt: str, seed: int, out_dir: Path, settings: dict, run_id: str,
                on_event: Callable[[dict], None] = lambda ev: None, simulate: str | None = None,
                cmd: list[str] | None = None,
@@ -129,7 +145,8 @@ def make_track(prompt: str, seed: int, out_dir: Path, settings: dict, run_id: st
 
     proc = subprocess.Popen([*cmd, str(job_file), str(out_dir)], cwd=cwd, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                            errors="replace", env=env, start_new_session=posix)  # fmt: skip
+                            errors="replace", env=env, start_new_session=posix,
+                            preexec_fn=_die_with_parent(os.getpid()))  # fmt: skip
     timed_out = threading.Event()
 
     def kill() -> None:  # the whole process group: a helper child must not keep the pipe open

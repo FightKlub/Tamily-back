@@ -74,6 +74,10 @@ MP4 + upload text in a folder and upload to YouTube by hand. GitHub only stores 
   `TAMILY_KEY_DIR=/mnt/c/Users/jerom/.tamily`. One real Short ≈ 3.5 min. Events:
   `runs/<run>/events.jsonl`. Gemini models: `config/agent.yaml`. Test entry: 2099-01-01
   (`python -m tools.trial_entry`).
+- App server: `python -m app [--port 3000] [--site DIR] [--store DIR]` in WSL (same venv) ->
+  open `http://localhost:3000` in Windows. Serves `../Tamily-Front/out` + `/api`; sets
+  `TAMILY_KEY_DIR` from `agent.yaml` `key_dir`; at start cleans work files > 7 days (tracks
+  recorded to history first) and commits history. Runs in `runs/<run>/` (run.json, heartbeat).
 - Git push from WSL uses Windows' Git Credential Manager (works; no token stored in WSL).
 - Fill in exact commands as they become real. Keep this file < 200 lines.
 
