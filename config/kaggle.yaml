@@ -1,9 +1,0 @@
-# Kaggle names (NOT secrets). The API token lives only in the GitHub Actions secret
-# KAGGLE_API_TOKEN. Fill `username` with your Kaggle username.
-username: jeomerichard
-music_kernel: tamily-gen        # the music notebook (built from kaggle/music/main.py); tamily-music got stuck in Kaggle's queue
-weights_kernel: tamily-weights  # UNUSED since 2026-12-13 (attached weights loaded in 18 min; ACE-Step downloads in ~2)
-machine_shape: NvidiaTeslaT4
-timeout_min: 30                 # brief §7.1: stop with a problem report after 30 minutes
-poll_s: 30
-pool_per_mood: 2                # owner 2026-12-12: ready tracks kept per mood (styles.yaml music_moods)

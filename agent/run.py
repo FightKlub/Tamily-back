@@ -1,10 +1,11 @@
 """Make one Short (brief §5-6):
 
-    uv run python -m agent.run --date 2026-12-15 [--mode create|rerender|fresh]
-        [--local DIR] [--fake-llm] [--simulate director_invalid|critic_render|critic_asset|...]
+    python -m agent.run --date 2026-12-15 [--mode create|rerender|fresh]
+        [--store DIR] [--fake-llm] [--simulate director_invalid|critic_render|...|music_no_gpu]
 
 Events go to runs/<run>/events.jsonl (the local app reads them for the progress panel).
-Render + Critic need ffmpeg, tesseract and Pillow with raqm: run in WSL.
+Render + Critic need ffmpeg, tesseract and Pillow with raqm, music needs the ACE-Step venv
+(scripts/music_setup.sh): run in WSL.
 """
 
 from __future__ import annotations
@@ -15,44 +16,54 @@ import sys
 import time
 from pathlib import Path
 
-from agent.events import JsonlSink, Reporter, load_errors
+from agent.events import JsonlSink, Reporter, explain, load_errors
 from agent.events import _now as now_iso
 from agent.graph import Deps, run
 from agent.llm import FakeLLM, GeminiLLM, load_gemini_key
 from agent.state import load_agent_settings
 from tools import assets as asset_store
-from tools.storage import connect, put_file
+from tools.storage import LocalStorage, Storage, put_file
 from tools.validate_config import DEFAULT_CONFIG, ROOT
 
 SIMULATIONS = ("director_invalid", "critic_render", "critic_render_once", "critic_asset",
-               "critic_asset_once", "llm_down", "llm_429", "unknown_error")  # fmt: skip
+               "critic_asset_once", "llm_down", "llm_429", "unknown_error", "music_no_gpu",
+               "music_oom")  # fmt: skip
+DEFAULT_STORE = Path("~/.tamily-store")  # entries/<date>/: assets.json, music.wav, short.mp4, ...
 
 
-def live_kaggle(store, reporter: Reporter, work: Path, styles: dict):
-    """Empty mood -> one live Kaggle track, saved straight into the entry's folder."""
+def local_music(store: Storage, reporter: Reporter, work: Path, styles: dict,
+                config_dir: Path, simulate: str | None = None):  # fmt: skip
+    """(mood, date) -> one new ACE-Step track on the laptop GPU, saved into the entry's folder.
+    Its prompt + seed pair is new: never in history.json, never held by any entry."""
+    from agent.plan import load_history
+    from music.runner import load_settings, make_track, pick_seed, used_pairs
 
-    def job(mood: str, date: str) -> dict:
-        from kaggle.jobs import make_job
-        from kaggle.run_job import MusicJob
-        from kaggle.settings import load_settings
-
-        reporter.emit("assets", "music_gen", "waiting",
-                      note=f"no ready '{mood}' track: waiting for Kaggle")  # fmt: skip
+    def make(mood: str, date: str) -> dict:
         prompt = styles["music_moods"][mood]
-        run_id = time.strftime(f"live-{date}-%H%M%S")
-        job_runner = MusicJob(load_settings(), on_event=reporter.relay)  # notebook steps
+        used = used_pairs(load_history(config_dir), asset_store.known_tracks(store))
+        seed = pick_seed(prompt, used)
+        run_id = time.strftime(f"music-{date}-%H%M%S")
+        reporter.emit("assets", "music_gen", "running", started=now_iso(),
+                      note=f"making '{mood}' music on the GPU (about 2-3 min)")  # fmt: skip
         try:
-            wav = job_runner.run(make_job(run_id, prompt), work / run_id)
-            seed = json.loads((wav.parent / "manifest.json").read_text(encoding="utf-8"))["seed"]
+            wav, m = make_track(prompt, seed, work / run_id, load_settings(config_dir), run_id,
+                                on_event=reporter.relay, simulate=simulate)  # fmt: skip
             put_file(store, asset_store.music_path(date), wav)
         except Exception as e:
-            reporter.emit("assets", "music_gen", "failed", ended=now_iso(),
-                          error=getattr(e, "report", None) or str(e))  # fmt: skip
+            detail = getattr(e, "report", None) or str(e)
+            reporter.emit("assets", "music_gen", "failed", ended=now_iso(), error=detail,
+                          **explain(detail, reporter.errors))  # fmt: skip
             raise
-        reporter.emit("assets", "music_gen", "done", ended=now_iso())
-        return {"id": f"{mood}-{run_id}", "prompt": prompt, "seed": int(seed)}
+        reporter.emit(
+            "assets",
+            "music_gen",
+            "done",
+            ended=now_iso(),
+            note=f"{m['timings_s'].get('total')} s, peak GPU {m.get('peak_gpu_gb')} GB",
+        )
+        return {"id": f"{mood}-{run_id}", "prompt": prompt, "seed": int(m["seed"])}
 
-    return job
+    return make
 
 
 FAKE_ANSWERS = {"director": {"mood": "calm", "colour": "sage", "layout": "centered_serif"},
@@ -64,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m agent.run")
     ap.add_argument("--date", required=True)
     ap.add_argument("--mode", choices=["create", "rerender", "fresh"], default="create")
-    ap.add_argument("--local", type=Path, help="a folder instead of the Supabase bucket")
+    ap.add_argument("--store", type=Path, default=DEFAULT_STORE, help="asset store folder")
     ap.add_argument("--fake-llm", action="store_true", help="no Gemini (offline tests)")
     ap.add_argument("--simulate", choices=SIMULATIONS)
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
@@ -82,10 +93,13 @@ def main(argv: list[str] | None = None) -> int:
     reporter = Reporter(JsonlSink(work / "events.jsonl"), run_id, load_errors(a.config))
     settings = load_agent_settings(a.config)
     llm = FakeLLM(FAKE_ANSWERS) if a.fake_llm else GeminiLLM(load_gemini_key(), settings.models)
-    store = connect(a.local)
-    deps = Deps(store=store, llm=llm, live_job=lambda m, d: None, workdir=work,
+    store = LocalStorage(a.store.expanduser())
+    deps = Deps(store=store, llm=llm, make_music=lambda m, d: {}, workdir=work,
                 config_dir=a.config, settings=settings)  # fmt: skip
-    deps.live_job = live_kaggle(store, reporter, work / "kaggle", deps.styles)
+    music_sim = a.simulate.removeprefix("music_") if (a.simulate or "").startswith("music_") \
+        else None  # fmt: skip
+    deps.make_music = local_music(store, reporter, work / "music", deps.styles, a.config,
+                                  music_sim)  # fmt: skip
     state = run(a.date, deps, reporter, a.mode, a.simulate)
     summary = {k: state.get(k) for k in ("stopped", "flagged", "upload_fallback", "published")}
     summary["plan"] = {k: (state.get("plan") or {}).get(k) for k in ("mood", "colour", "layout",

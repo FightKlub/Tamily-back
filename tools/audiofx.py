@@ -1,8 +1,8 @@
 """Audio FX + validation for our own generated track (brief §3.3, §7.2).
 
 Slow-down (~0.9x, pitch and tempo together), gentle reverb, low-pass, loudness-normalise to
--14 LUFS; then validate length, silence and loudness. FFmpeg + the standard library only, so the
-same file runs inside the Kaggle notebook (it is inlined by kaggle/build_kernel.py).
+-14 LUFS; then validate length, silence and loudness. FFmpeg + the standard library only, so
+music/generate.py can use it inside the ACE-Step venv.
 Applied only to music we generated ourselves (never to existing songs: hard rule 3).
 """
 

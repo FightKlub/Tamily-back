@@ -37,7 +37,7 @@ GROUPS = {"load_job": "plan", "director": "plan", "validate_plan": "plan",
 class Deps:
     store: Storage
     llm: LLM
-    live_job: asset_store.LiveJob  # empty mood -> live Kaggle job (mood, date) -> track
+    make_music: asset_store.MakeMusic  # (mood, date) -> new track, WAV saved (ACE-Step)
     workdir: Path
     config_dir: Path = DEFAULT_CONFIG
     settings: AgentSettings | None = None
@@ -116,7 +116,7 @@ def build_graph(deps: Deps, reporter: Reporter):
         fresh = (first and state.get("mode") == "fresh") or fix == "music"
         owner = plan.colour_hex if (plan.owner_colour or not first) else None
         res = asset_store.resolve(deps.store, plan.date, plan.texts(), plan.mood,
-                                  plan.colour_hex, deps.live_job, fresh=fresh,
+                                  plan.colour_hex, deps.make_music, fresh=fresh,
                                   owner_colour=owner)  # fmt: skip
         hexc = res.assets["colour_hex"].upper()
         new_plan = dict(state["plan"])

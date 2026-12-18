@@ -170,13 +170,28 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_settings()
     seed = a.seed or pick_seed(a.prompt, set())
     try:
-        wav, m = make_track(a.prompt, seed, a.out, settings, "music-test",
-                            on_event=lambda ev: print(ev["stage"], ev["status"], flush=True))
+        wav, m = make_track(
+            a.prompt,
+            seed,
+            a.out,
+            settings,
+            "music-test",
+            on_event=lambda ev: print(ev["stage"], ev["status"], flush=True),
+        )
     except MusicError as e:
         print(e.report, file=sys.stderr)
         return 1
-    print(json.dumps({"file": str(wav), "seed": m["seed"], "flags": m["flags"],
-                      "timings_s": m["timings_s"], "peak_gpu_gb": m.get("peak_gpu_gb")}))
+    print(
+        json.dumps(
+            {
+                "file": str(wav),
+                "seed": m["seed"],
+                "flags": m["flags"],
+                "timings_s": m["timings_s"],
+                "peak_gpu_gb": m.get("peak_gpu_gb"),
+            }
+        )
+    )
     return 0
 
 

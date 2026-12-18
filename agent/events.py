@@ -1,6 +1,6 @@
 """Status events (brief §9): one wrapper around every node emits start / end / failure, so no
-node repeats that code. Phase 4 writes them to a JSON-lines file; Phase 6 swaps the sink for
-the Supabase status table (same event shape)."""
+node repeats that code. They go to runs/<run>/events.jsonl; the local app (Phase 6) reads that
+file for the live progress panel."""
 
 from __future__ import annotations
 
@@ -70,17 +70,15 @@ class Reporter:
                         "at": _now(), **extra})  # fmt: skip
 
     def relay(self, ev: dict) -> None:
-        """A Kaggle notebook step event (kaggle/run_job.py parse_events) -> group 'assets'."""
-        from kaggle.run_job import relay_stage
-
+        """A music step event (music/generate.py, via music/runner.py) -> 'assets/music:<step>'."""
         extra = {}
         if ev.get("error"):
             extra = {"error": ev["error"], "log_tail": ev["error"],
                      **explain(ev["error"], self.errors)}  # fmt: skip
-        if isinstance(ev.get("t"), int | float):  # the notebook's own clock: true step times
+        if isinstance(ev.get("t"), int | float):  # the music process's own clock
             at = datetime.fromtimestamp(ev["t"], UTC).isoformat(timespec="seconds")
             extra["started" if ev["status"] == "running" else "ended"] = at
-        self.emit("assets", relay_stage(ev), ev["status"], **extra)
+        self.emit("assets", f"music:{ev['stage']}", ev["status"], **extra)
 
     @contextlib.contextmanager
     def step(self, group: str, stage: str) -> Iterator[dict]:

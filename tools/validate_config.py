@@ -116,7 +116,7 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
     authors = load("authors.yaml", _load_yaml)
     errors = load("errors.yaml", _load_yaml)
     history = load("history.json", _load_json)
-    kaggle = load("kaggle.yaml", _load_yaml)
+    music = load("music.yaml", _load_yaml)
     agent = load("agent.yaml", _load_yaml)
 
     for data, name, schema in [
@@ -124,7 +124,7 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
         (authors, "authors.yaml", "authors"),
         (errors, "errors.yaml", "errors"),
         (history, "history.json", "history"),
-        (kaggle, "kaggle.yaml", "kaggle"),
+        (music, "music.yaml", "music"),
         (agent, "agent.yaml", "agent"),
     ]:
         if data is not None:

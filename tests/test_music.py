@@ -142,8 +142,10 @@ def test_runner_relays_events_and_reports_failure(tmp_path):
         make_track("slow flute", 5, tmp_path, SETTINGS, "r2", on_event=events.append,
                    simulate="no_gpu", cmd=GEN)  # fmt: skip
     assert e.value.stage == "gpu"
-    assert [(ev["stage"], ev["status"]) for ev in events] == [("gpu_check", "running"),
-                                                               ("gpu_check", "failed")]
+    assert [(ev["stage"], ev["status"]) for ev in events] == [
+        ("gpu_check", "running"),
+        ("gpu_check", "failed"),
+    ]
     job = json.loads((tmp_path / "job.json").read_text("utf-8"))
     assert job["prompt"] == "slow flute" and job["seed"] == 5 and job["model"] == SETTINGS["model"]
 

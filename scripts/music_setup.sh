@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs ACE-Step 1.5 (pinned commit, same as the Kaggle notebook) for local music on the laptop.
+# Installs ACE-Step 1.5 (pinned commit) for local music on the laptop GPU.
 # Run in WSL:  bash scripts/music_setup.sh      (installs into ~/.tamily-music, ~15 GB with models)
 set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"

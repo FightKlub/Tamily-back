@@ -6,7 +6,7 @@
 Weights first: bash scripts/music_models.sh (no planner LM).
 
 --plain = no offload / no INT8 (to compare). Prints load time, generation time, peak GPU memory.
-The prompt describes sound only (hard rule 3); planner LM off, as in kaggle/music/main.py.
+The prompt describes sound only (hard rule 3); planner LM off, as in music/generate.py.
 """
 
 import json

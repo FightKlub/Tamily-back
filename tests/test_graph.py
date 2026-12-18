@@ -13,7 +13,6 @@ import pytest
 from agent.events import ListSink, Reporter, load_errors
 from agent.graph import Deps, run
 from agent.llm import FakeLLM, LLMError
-from kaggle import pool as pool_mod
 from tests.conftest import AGENT_DATE, assert_text_lock, set_entry
 from tools.critic import fault
 from tools.storage import LocalStorage, exists
@@ -26,18 +25,11 @@ class Calls:
     def __init__(self):
         self.render = 0
         self.critic = 0
-        self.live = 0
+        self.music = 0  # tracks made (fake ACE-Step)
 
 
 def _deps(cfg, tmp_path, calls, director=None, critic_faults=None, upload=UPLOAD):
-    store = LocalStorage(tmp_path / "bucket")
-    pool = {"tracks": []}
-    for i, mood in enumerate(["calm", "calm", "hopeful", "hopeful", "sad", "sad"]):
-        tid = f"{mood}-{i}"
-        store.put(f"pool/{mood}/{tid}.wav", b"RIFF" + tid.encode())
-        pool["tracks"].append({"id": tid, "mood": mood, "prompt": f"{mood} prompt",
-                               "seed": i + 1, "path": f"pool/{mood}/{tid}.wav"})  # fmt: skip
-    pool_mod.save_pool(pool, store)
+    store = LocalStorage(tmp_path / "store")
 
     def fake_render(job, styles):
         calls.render += 1
@@ -54,14 +46,15 @@ def _deps(cfg, tmp_path, calls, director=None, critic_faults=None, upload=UPLOAD
             out.append(fault("simulated", "music", "forced"))
         return out
 
-    def live(mood, date):
-        calls.live += 1
-        store.put(f"entries/{date}/music.wav", b"RIFF-live")
-        return {"id": f"{mood}-live", "prompt": "live prompt", "seed": 99}
+    def make_music(mood, date):
+        tid = f"{mood}-{calls.music}"
+        calls.music += 1
+        deps.store.put(f"entries/{date}/music.wav", b"RIFF" + tid.encode())  # the store in use
+        return {"id": tid, "prompt": f"{mood} prompt", "seed": calls.music}
 
     llm = FakeLLM({"director": director or {"mood": "calm"}, "upload_text": upload})
-    deps = Deps(store=store, llm=llm, live_job=live, workdir=tmp_path / "work", config_dir=cfg,
-                render=fake_render, critic=fake_critic)  # fmt: skip
+    deps = Deps(store=store, llm=llm, make_music=make_music, workdir=tmp_path / "work",
+                config_dir=cfg, render=fake_render, critic=fake_critic)  # fmt: skip
     return deps, store, llm
 
 
@@ -81,7 +74,7 @@ def _stages(events, status=None):
 def test_normal_entry_publishes(agent_cfg, tmp_path):
     state, events, store, calls, _ = _run(agent_cfg, tmp_path)
     assert not state["flagged"] and state["published"]
-    assert calls.render == 1 and calls.critic == 1 and calls.live == 0
+    assert calls.render == 1 and calls.critic == 1 and calls.music == 1
     assert exists(store, f"entries/{AGENT_DATE}/short.mp4")
     assert exists(store, f"entries/{AGENT_DATE}/upload.txt")
     hist = json.loads((agent_cfg / "history.json").read_text("utf-8"))
@@ -141,29 +134,27 @@ def test_stops_after_2_and_flags(agent_cfg, tmp_path):
     assert hist[-1]["flagged"] is True
 
 
-def test_retry_of_same_entry_skips_kaggle_and_pool(agent_cfg, tmp_path):
+def test_retry_of_same_entry_makes_no_new_music(agent_cfg, tmp_path):
     calls = Calls()
     _run(agent_cfg, tmp_path, calls)
-    store = LocalStorage(tmp_path / "bucket")
-    before = pool_mod.stock(pool_mod.load_pool(store))
+    store = LocalStorage(tmp_path / "store")
     deps, *_ = _deps(agent_cfg, tmp_path / "again", calls)
     deps.store = store
     state = run(AGENT_DATE, deps, Reporter(ListSink(), "t2"))
-    assert state["assets"]["track"]["id"] == "calm-0" and calls.live == 0
-    assert pool_mod.stock(pool_mod.load_pool(store)) == before
+    assert state["assets"]["track"]["id"] == "calm-0" and calls.music == 1
     hist = json.loads((agent_cfg / "history.json").read_text("utf-8"))
     assert [h["status"] for h in hist] == ["published"]  # replaced, not doubled
 
 
-def test_empty_mood_runs_live_kaggle(agent_cfg, tmp_path):
+def test_directors_mood_picks_the_music(agent_cfg, tmp_path):
     state, events, store, calls, _ = _run(agent_cfg, tmp_path, director={"mood": "proud"})
-    assert calls.live == 1 and state["assets"]["track"]["id"] == "proud-live"
+    assert calls.music == 1 and state["assets"]["track"]["id"] == "proud-0"
 
 
 def test_regenerate_fresh_records_old_track(agent_cfg, tmp_path):
     calls = Calls()
     _run(agent_cfg, tmp_path, calls)
-    store = LocalStorage(tmp_path / "bucket")
+    store = LocalStorage(tmp_path / "store")
     deps, *_ = _deps(agent_cfg, tmp_path / "again", calls)
     deps.store = store
     state = run(AGENT_DATE, deps, Reporter(ListSink(), "t2"), mode="fresh")
@@ -218,7 +209,7 @@ def test_reused_track_keeps_its_mood(agent_cfg, tmp_path):
     history must follow the reused music's mood."""
     calls = Calls()
     _run(agent_cfg, tmp_path, calls)  # calm
-    store = LocalStorage(tmp_path / "bucket")
+    store = LocalStorage(tmp_path / "store")
     deps, *_ = _deps(agent_cfg, tmp_path / "again", calls, director={"mood": "hopeful"})
     deps.store = store
     state = run(AGENT_DATE, deps, Reporter(ListSink(), "t2"))
@@ -247,7 +238,7 @@ def test_rerender_without_saved_assets_stops(agent_cfg, tmp_path):
 def test_rerender_keeps_music_and_colour(agent_cfg, tmp_path):
     calls = Calls()
     first, *_ = _run(agent_cfg, tmp_path, calls)
-    store = LocalStorage(tmp_path / "bucket")
+    store = LocalStorage(tmp_path / "store")
     deps, *_ = _deps(agent_cfg, tmp_path / "again", calls,
                      director={"mood": "sad", "colour": "sage"})  # fmt: skip
     deps.store = store
@@ -260,7 +251,7 @@ def test_regenerate_fresh_changes_colour(agent_cfg, tmp_path):
     calls = Calls()
     set_entry(agent_cfg, background="")
     first, *_ = _run(agent_cfg, tmp_path, calls, director={"mood": "calm", "colour": "ochre"})
-    store = LocalStorage(tmp_path / "bucket")
+    store = LocalStorage(tmp_path / "store")
     deps, *_ = _deps(agent_cfg, tmp_path / "again", calls,
                      director=[{"mood": "calm", "colour": "ochre"},
                                {"mood": "calm", "colour": "ochre"},

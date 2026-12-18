@@ -9,7 +9,6 @@ import subprocess
 from agent.events import ListSink, Reporter, load_errors
 from agent.graph import Deps, run
 from agent.llm import FakeLLM
-from kaggle import pool as pool_mod
 from tests.conftest import AGENT_DATE, assert_text_lock, needs_ffmpeg, needs_raqm, needs_tesseract
 from tools.critic import critic
 from tools.storage import LocalStorage, get_file
@@ -21,23 +20,19 @@ UPLOAD = {"title_ta": "T", "title_en": "Kinship", "line_ta": "L", "line_en": "Ab
 
 
 def test_normal_entry_makes_valid_short(agent_cfg, tmp_path):
-    store = LocalStorage(tmp_path / "bucket")
+    store = LocalStorage(tmp_path / "store")
     tone = tmp_path / "tone.wav"
     subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i",
                     "sine=frequency=220:sample_rate=48000:duration=20", "-af",
                     "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", str(tone)],
                    check=True)  # fmt: skip
-    store.put("pool/calm/calm-1.wav", tone.read_bytes())
-    track = {
-        "id": "calm-1",
-        "mood": "calm",
-        "prompt": "calm prompt",
-        "seed": 7,
-        "path": "pool/calm/calm-1.wav",
-    }
-    pool_mod.save_pool({"tracks": [track]}, store)
+
+    def make_music(mood, date):  # stands in for ACE-Step (a real track: tests/test_music.py)
+        store.put(f"entries/{date}/music.wav", tone.read_bytes())
+        return {"id": f"{mood}-1", "prompt": f"{mood} prompt", "seed": 7}
+
     llm = FakeLLM({"director": {"mood": "calm"}, "upload_text": UPLOAD})
-    deps = Deps(store=store, llm=llm, live_job=lambda m, d: None, workdir=tmp_path / "work",
+    deps = Deps(store=store, llm=llm, make_music=make_music, workdir=tmp_path / "work",
                 config_dir=agent_cfg)  # fmt: skip
     sink = ListSink()
     state = run(AGENT_DATE, deps, Reporter(sink, "e2e", load_errors(agent_cfg)))
