@@ -63,7 +63,9 @@ MP4 + upload text in a folder and upload to YouTube by hand. GitHub only stores 
 - WSL tests: `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash scripts/wsl-test.sh` (own venv). Plain
   `uv run` in WSL breaks the Windows `.venv`.
 - Music: `bash scripts/music_setup.sh` (WSL) installs ACE-Step 1.5 at the pinned commit into
-  `~/.tamily-music/ACE-Step-1.5`; benchmark: `scripts/music_bench.py` (run from that folder).
+  `~/.tamily-music/ACE-Step-1.5`; `bash scripts/music_models.sh` downloads only the weights we use
+  (no planner LM; resumable, SHA-256 checked); benchmark: `.venv/bin/python
+  .../scripts/music_bench.py OUT [--duration=22]` run from that folder (~2.5 min per track).
 - Agent: `python -m agent.run --date D [--mode create|rerender|fresh] [--local DIR] [--fake-llm]
   [--simulate ...]` in WSL with `TAMILY_KEY_DIR=/mnt/c/Users/jerom/.tamily`. Events:
   `runs/<run>/events.jsonl`. Gemini models: `config/agent.yaml`. Test entry: 2099-01-01

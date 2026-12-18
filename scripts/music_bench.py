@@ -1,7 +1,9 @@
 """Benchmark: one ACE-Step 1.5 turbo track on the laptop GPU (4 GB setting). Run in WSL:
 
     cd ~/.tamily-music/ACE-Step-1.5
-    uv run python /mnt/c/.../scripts/music_bench.py OUT_DIR [--plain]
+    .venv/bin/python /mnt/c/.../scripts/music_bench.py OUT_DIR [--plain] [--duration=18]
+
+Weights first: bash scripts/music_models.sh (no planner LM).
 
 --plain = no offload / no INT8 (to compare). Prints load time, generation time, peak GPU memory.
 The prompt describes sound only (hard rule 3); planner LM off, as in kaggle/music/main.py.
@@ -21,9 +23,16 @@ def main() -> None:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     plain = "--plain" in sys.argv
+    duration = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("--duration=")), 18)
     repo = Path.cwd()
     sys.path.insert(0, str(repo))
     import torch
+    from acestep import model_downloader
+
+    # The planner LM stays off (hard rule 3): don't require or download it.
+    model_downloader.MAIN_MODEL_COMPONENTS[:] = [
+        c for c in model_downloader.MAIN_MODEL_COMPONENTS if "-lm-" not in c
+    ]
     from acestep.handler import AceStepHandler
     from acestep.inference import GenerationConfig, GenerationParams, generate_music
 
@@ -38,7 +47,7 @@ def main() -> None:
     if not ok:
         raise SystemExit(f"load failed:\n{str(msg)[-2000:]}")
     t1 = time.time()
-    params = GenerationParams(caption=PROMPT, lyrics="[Instrumental]", duration=18, seed=1234,
+    params = GenerationParams(caption=PROMPT, lyrics="[Instrumental]", duration=duration, seed=1234,
                               inference_steps=8, thinking=False)  # fmt: skip
     config = GenerationConfig(batch_size=1, audio_format="wav", use_random_seed=False)
     result = generate_music(h, None, params, config, save_dir=str(out))
