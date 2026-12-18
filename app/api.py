@@ -20,6 +20,23 @@ class AppSettings:
 
 
 def build_routes(s: AppSettings) -> Routes:
+    from app import config_edit as ce
+
     r = Routes()
     r.add_get("/api/health", lambda q, b: {"ok": True})
+    r.add_get("/api/month", lambda q, b: ce.month_data(s.config_dir, q.get("m", "")))
+    r.add_post(
+        "/api/save_entry",
+        lambda q, b: ce.save_entry(s.config_dir, b.get("entry"), b.get("sha"), s.repo, s.push),
+    )
+    r.add_post(
+        "/api/save_author",
+        lambda q, b: ce.save_author(
+            s.config_dir, b.get("id"), b.get("name_ta"), b.get("sha"), s.repo, s.push
+        ),
+    )
+    r.add_post(
+        "/api/save_styles",
+        lambda q, b: ce.save_styles(s.config_dir, b.get("text"), b.get("sha"), s.repo, s.push),
+    )
     return r
