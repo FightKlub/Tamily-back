@@ -1,56 +1,38 @@
-# Whole system architecture
+# Whole system architecture (laptop, since 2026-12-17)
 
-> ⚠ The `.svg` beside this file is **outdated** (before the 2026-12-12 mood-pool update); this
-> Mermaid source is current. Re-render: `npx -y @mermaid-js/mermaid-cli -i <name>.md -o <name>.svg`.
-
-Website on GitHub Pages → Supabase Auth → Supabase Edge Function → Tamily-back. Status in a
-Supabase table; assets and outputs in Supabase Storage. Kaggle makes music only, **ahead of time
-into a mood pool** (nightly + after each Create); Gemini is the only LLM.
+Everything runs on the owner's laptop. GitHub only stores code, config and `history.json`; Gemini
+(free API) is the only online service. Re-render an SVG with
+`npx -y @mermaid-js/mermaid-cli -i architecture.md -o architecture.svg`.
 
 ```mermaid
 flowchart LR
-  subgraph FRONT["Tamily-Front · GitHub Pages"]
-    WEB["Website<br/>edit · Create · progress<br/>download · delete"]
-  end
-  subgraph SB["Supabase · mznilrbfkcvarvxmewst"]
+  subgraph LAPTOP["Owner's laptop · WSL Ubuntu"]
     direction TB
-    AUTH["Auth<br/>owner only"] --> EDGE["Edge Function<br/>GitHub token · Gemini key"]
-    STATUS[("Status table<br/>RLS owner only")]
-    STORE[("Storage · private bucket<br/>mood pool · short.mp4 · upload.txt")]
+    WEB["Local web app (Tamily-Front build)<br/>edit · Draft · Approve · Generate<br/>progress · preview · copy · delete"]
+    SRV["Local server (app/)<br/>localhost only"]
+    CFG["config/<br/>content · styles · errors<br/>history.json"]
+    AGENT["LangGraph agent<br/>Director → … → Publish<br/>FFmpeg background · render · critic"]
+    MUSIC["ACE-Step 1.5 turbo<br/>RTX 3050 Ti 4 GB"]
+    OUT[("Output folder<br/>short.mp4 · upload.txt")]
+    EV[("runs/&lt;run&gt;/events.jsonl")]
   end
-  subgraph BACK["Tamily-back · private repo"]
-    direction TB
-    CFG["config/<br/>content · styles · errors<br/>history.json"] -- "pinned SHA" --> RUN["Actions run<br/>concurrency lock"]
-    RUN --> AGENT["LangGraph agent<br/>Director → … → Publish<br/>FFmpeg background"]
-    REFILL["Pool refill run<br/>nightly · after Create"]
-  end
-  subgraph EXT["Free external services"]
-    direction TB
-    GEM["Gemini API"]
-    KAG["Kaggle T4 notebook · tamily-gen<br/>ACE-Step 1.5 · music only · batch"]
-  end
+  GEM["Gemini API (free)"]
+  GH["GitHub · Tamily-back"]
 
-  WEB --> AUTH
-  EDGE -- "Save = commit · Create = dispatch" --> CFG
-  EDGE -- "signed URL · delete" --> STORE
-  EDGE -- "Draft with Gemini" --> GEM
+  WEB <--> SRV
+  SRV -- "save entry / styles" --> CFG
+  SRV -- "Generate" --> AGENT
+  SRV -- "Draft with Gemini" --> GEM
   AGENT -- "Director · upload text" --> GEM
-  REFILL <-- "job in code → tracks + manifest" --> KAG
-  REFILL -- "new tracks" --> STORE
-  AGENT -- "take a mood track · Publish outputs" --> STORE
-  AGENT -. "empty mood: live job" .-> KAG
-  AGENT -- "start refill" --> REFILL
+  AGENT -- "music for this entry" --> MUSIC
+  AGENT --> OUT
+  AGENT --> EV
+  EV -. "progress, read every 5 s" .-> SRV
   AGENT -- "append history.json" --> CFG
-  AGENT -. "status events" .-> STATUS
-  KAG -. "status events" .-> STATUS
-  STATUS -. "poll 5 s" .-> WEB
+  CFG -- "git commit + push" --> GH
 
-  classDef web fill:#eeeeee,stroke:#666,color:#222
-  classDef sb fill:#e3f4ea,stroke:#2f855a,color:#173d2a
-  classDef gh fill:#ecebfb,stroke:#5a52c7,color:#2a2566
+  classDef local fill:#e3f4ea,stroke:#2f855a,color:#173d2a
   classDef ext fill:#fbefe6,stroke:#b4532a,color:#5a2410
-  class WEB web
-  class AUTH,EDGE,STATUS,STORE sb
-  class CFG,RUN,AGENT,REFILL gh
-  class KAG,GEM ext
+  class WEB,SRV,CFG,AGENT,MUSIC,OUT,EV local
+  class GEM,GH ext
 ```

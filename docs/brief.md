@@ -8,6 +8,11 @@ from Supabase Storage; channel renamed. **Owner updates of 2026-12-12** (marked 
 **made ahead of time on Kaggle into a mood pool** (2 ready tracks per mood) so Create never waits for
 Kaggle's GPU queue; the job is written into the notebook code (no `job.json` dataset). Reasons and
 test results: `docs/reports/2026-12-12-kaggle-music-wait.html`, `docs/decisions.md`.
+**Owner update 2026-12-17** (marked ⟨laptop⟩): **everything runs on the owner's laptop**
+(RTX 3050 Ti 4 GB). Music is made by ACE-Step 1.5 on the laptop GPU when the owner presses
+Generate; Supabase, GitHub Actions, Kaggle and the mood pool are removed; GitHub only stores the
+code, config and `history.json`. Where this file still mentions them in Part A, the ⟨laptop⟩
+sections below win.
 **This file is now the source of truth**; the PDF is the
 original and is superseded where they differ. Log further changes in `docs/decisions.md`.
 
@@ -58,7 +63,7 @@ Faceless YouTube channel for the Tamil-speaking community (Tamil Nadu + worldwid
   `docs/authors.md`.
 - The Tamil quote is written by the owner and appears **exactly as written**. No AI model may write,
   translate, correct or retype it.
-- English translation and meaning are **drafted by Gemini** in the website editor; owner edits and
+- English translation and meaning are **drafted by Gemini** in the local app's editor; owner edits and
   marks the entry **approved**. After approval they are locked and shown exactly as approved.
   Unapproved entries cannot be generated.
 
@@ -67,7 +72,7 @@ Faceless YouTube channel for the Tamil-speaking community (Tamil Nadu + worldwid
   Classical texts free; modern commentaries/translations of them may not be.
 - Bharathiyar and Bharathidasan nationalised (safe). Film lyrics (Kannadasan, Vaali,
   Na. Muthukumar…) owned by labels → Content ID risk; owner accepted it, decides case by case.
-- Owner handles copyright himself. **The system does not block any author.**
+- Owner handles copyright themselves. **The system does not block any author.**
 
 **3.3 Music**
 - No existing songs, nor slowed/reverbed versions of them.
@@ -78,7 +83,7 @@ Faceless YouTube channel for the Tamil-speaking community (Tamil Nadu + worldwid
 - **Suno free plan must not be used** (non-commercial only).
 
 **3.4 Human involvement** — minimum. Owner only edits instructions (text, background look, music),
-reviews each finished video, uploads it himself.
+reviews each finished video, uploads it themselves.
 
 **3.5 YouTube monetisation (avoid "inauthentic content")**
 - Rotate several layouts and earthy colours (one plain colour per Short).
@@ -92,119 +97,86 @@ reviews each finished video, uploads it himself.
 
 ## Part B — Technical design
 
-### 4 System overview
-Owner uses a website: view/edit instructions, press **Create**, watch progress, download MP4.
-Behind it an agent pipeline produces the video.
+### 4 System overview ⟨laptop⟩
+Owner opens a **local web app** on the laptop: view/edit instructions, press **Generate**, watch
+progress, get the MP4 + upload text in a folder. Behind it the agent pipeline makes the video on
+the same laptop.
 
 **4.1 Stack**
 
 | Part | Technology |
 |---|---|
-| Website | Next.js static export on GitHub Pages, **public website repo** |
-| Owner login | Supabase Auth |
-| Server-side actions | Supabase Edge Function (holds GitHub token; saves edits, starts runs) |
-| Status store | Supabase table (status events), owner-only access |
-| Agent orchestration | LangGraph (Python) |
-| Pipeline runner | GitHub Actions (`workflow_dispatch`) |
-| GPU generation | Kaggle Notebooks (free T4, ~30 GPU h/week) |
-| Music model | ACE-Step 1.5 (MIT; commercial use OK) |
+| Owner's app | Tamily-Front (Next.js static export), served **only on the laptop** (localhost) by the local server. No login (nothing is reachable from outside the laptop). |
+| Local server | Python (in `Tamily-back/app/`), runs in WSL: config read/save + git commit/push, Draft with Gemini, Generate, progress, output files |
+| Agent orchestration | LangGraph (Python), run by the local server, one run at a time |
+| Music model | **ACE-Step 1.5 turbo** (MIT; commercial use OK), planner LM off, on the laptop GPU in its 4 GB setting (model parts kept in system memory, INT8) |
 | Background | FFmpeg in code: one plain earthy colour from owner's list, slow breathing; **no AI model, CPU only** |
 | Audio FX | pedalboard (Python) or FFmpeg filters |
 | Text rendering | Pillow + libraqm (correct Tamil shaping); Tamil font for Tamil words + meaning, English font for translation |
 | Video assembly | FFmpeg |
 | Checks | ffprobe, Tesseract with Tamil data |
 | LLM | Gemini API free tier: Director; drafts of English translation + Tamil meaning; Tamil + English upload text |
-| Asset + output storage | ⟨owner update⟩ **Supabase Storage, private bucket**: each entry's music, final MP4, `upload.txt` (free plan: 1 GB total, 50 MB per file) |
-| Code/config | **Private pipeline repo `FightKlub/Tamily-back`** (agent, tools, Kaggle notebook, workflows, monthly content, styles, `history.json`) |
-| Website repo | **Public repo `FightKlub/Tamily-Front`** (Next.js only) |
-| Output delivery | ⟨owner update⟩ MP4 + `upload.txt` in the Supabase Storage bucket; website downloads via a **signed URL issued by the Edge Function** |
+| Progress | `runs/<run>/events.jsonl` (status events), read by the local server |
+| Output | An output folder on the laptop: `<date>/short.mp4` + `upload.txt` |
+| Code/config | `FightKlub/Tamily-back` (pipeline, app server, config, `history.json`); `FightKlub/Tamily-Front` (app screens). Edits are committed on the laptop and pushed. |
 
 **4.2 Platform facts**
-- GitHub Pages = static only; no Python, no secrets. Login = Supabase Auth; anything needing the
-  GitHub token runs in a Supabase Edge Function; generation runs in Actions + Kaggle.
-- **Two repos:** free Pages needs a public repo → website alone in `Tamily-Front`; everything else
-  in private `Tamily-back`. Edge Function is the only bridge (reads/writes private repo, starts
-  workflow, issues signed Storage URLs).
-- ⟨owner update⟩ **Supabase free plan:** Storage 1 GB total, 50 MB per file → Storage is temporary.
-  A **Delete** action removes a Short's files after the owner downloads it, plus automatic cleanup
-  after N days (N: ask the owner). Free projects **pause after 7 days of inactivity**: the website
-  must detect this and show a clear "project paused — restore it in the Supabase dashboard" message.
-  Supabase project ref: `mznilrbfkcvarvxmewst` (organisation "Tamily").
-- Actions minutes on the private repo count against the free allowance → keep runs short.
-- Kaggle notebooks take no parameters: ⟨owner update 2026-12-12⟩ the job (track list: prompts, seeds, durations) is
-  **written into the notebook code** at push time, then `kaggle kernels push` (a dataset upload
-  was slower and the queue tests could not rule it out as a cause of stuck runs).
-- ⟨owner update 2026-12-12⟩ Kaggle's free GPU has **no guaranteed start time**: tests saw ~4 min per track when a T4 was
-  free and 30–60+ min queue waits at other times. Therefore music is **made ahead of time** into a
-  **mood pool** (§7.0), refilled in the background; Create takes a ready track.
-- Kaggle start-up is slow. Assets saved per entry so a retry of the same Short doesn't regenerate.
-  Assets **never shared between different Shorts**: a pool track is used by one Short only.
-- Plain FFmpeg `drawtext` breaks Tamil letter joining → use Pillow + libraqm (or HTML → PNG).
+- Laptop: RTX 3050 Ti Laptop **4 GB VRAM**, 16 GB RAM (WSL limited to 12 GB), i7-11800H, about
+  34 GB free on C:. ffmpeg, Tesseract and Pillow with libraqm only work in **WSL Ubuntu**, so the
+  pipeline, music and server run there; WSL forwards `localhost` to Windows.
+- ACE-Step 1.5's makers list a ≤ 4 GB setting: turbo DiT only, no LM, CPU offload, INT8. Speed
+  on this laptop: see `docs/decisions.md` (benchmark 2026-12-18).
+- Shorts are made only while the laptop is on and the app runs (accepted by the owner).
+- Assets saved per entry so a retry of the same Short doesn't regenerate its music. Assets
+  **never shared between different Shorts**.
+- Plain FFmpeg `drawtext` breaks Tamil letter joining → use Pillow + libraqm.
 
-### 5 End-to-end flow
-1. Website → Supabase Auth (owner only) → Edge Function (holds GitHub token; never in browser).
-2. **Save** commits changes to repo config files (monthly content file, `styles.yaml`) via Edge Fn.
-3. **Create** starts an Actions run with a **concurrency lock** (one run at a time).
-4. Run reads config at a **pinned commit SHA** (edits during a run don't affect it).
-5. LangGraph: Director → Validate plan → Asset resolver → Render → Critic → Upload text → Publish.
-6. Asset resolver checks the asset store for this same entry's music (retry). Else ⟨owner update 2026-12-12⟩ it takes an
-   unused track of the quote's mood from the **mood pool**; only if that mood is empty, a live
-   Kaggle job (status "waiting for Kaggle"). A refill run is started after the Short is made.
-   Background made in code from the chosen colour. Music saved to **Supabase Storage** under the
-   entry's date and comes back to the agent from there.
-7. Publish uploads MP4 + `upload.txt` to Supabase Storage and appends `history.json` (committed to `Tamily-back`).
-8. Every stage sends status events to the Supabase status table; website polls every 5 s.
+### 5 End-to-end flow ⟨laptop⟩
+1. Owner opens the local app (one start file on the laptop).
+2. **Save** writes the monthly content file / `styles.yaml`, then commits and pushes to GitHub.
+3. **Generate** starts one agent run (one at a time); it reads the config as saved at that moment.
+4. LangGraph: Director → Validate plan → Asset resolver → Render → Critic → Upload text → Publish.
+5. Asset resolver: this entry's saved music (retry), else **ACE-Step 1.5 on the laptop GPU** makes
+   a new track (status "making music"); the background is made in code from the chosen colour.
+6. Publish writes MP4 + `upload.txt` to the output folder and appends `history.json`, which is
+   committed and pushed.
+7. Every stage writes status events; the app reads them every 5 s.
 
 ### 6 LangGraph agent
 **6.1 Nodes**
 
 | Node | Responsibility |
 |---|---|
-| Load job | Read the day's entry from the monthly file at the pinned commit + `history.json`. Stop if quote already in history or entry not `approved`. |
-| Director | Via LLM: read approved translation + meaning, decide **mood** (one of `styles.yaml` `music_moods`; ⟨owner update 2026-12-12⟩ the music itself comes from that mood's pool, its prompt is the track's), fill blank fields: background colour from owner's list, layout. Uses style bank, avoids any background already in history (⟨owner update 2026-12-13⟩ music uniqueness = **prompt + seed together**, enforced by the pool). **Never touches quote, meaning, translation.** |
+| Load job | Read the day's entry from the monthly file + `history.json`. Stop if quote already in history or entry not `approved`. |
+| Director | Via LLM: read approved translation + meaning, decide **mood** (one of `styles.yaml` `music_moods`; ⟨laptop⟩ the music is made from that mood's prompt with a fresh seed), fill blank fields: background colour from owner's list, layout. Uses style bank, avoids any background already in history (⟨owner update 2026-12-13⟩ music uniqueness = **prompt + seed together**; a pair in history is never made again). **Never touches quote, meaning, translation.** |
 | Validate plan | Schema check. Tamil words, English translation, meaning **byte-identical** to source entry (text lock). |
-| Asset resolver | Music: this entry's saved track (retry only), else ⟨owner update 2026-12-12⟩ an unused pool track of the plan's mood, else a live Kaggle job. Background: plain earthy colour with breathing, in code. |
+| Asset resolver | Music: this entry's saved track (retry only), else ⟨laptop⟩ ACE-Step 1.5 on the laptop GPU. Background: plain earthy colour with breathing, in code. |
 | Render | Call render tool (§8). |
 | Critic | Length = 15 s, resolution, loudness, silence, OCR of a frame vs Tamil words / translation / meaning, all four blocks present in order, no channel name, author name in Tamil script, block slightly above centre, background a single plain earthy colour. |
 | Upload text | Gemini writes ready-to-paste title, description, hashtags in **Tamil and English** → `upload.txt`. Any quote/translation/meaning copied exactly as approved. Title ≤ 100 chars. |
-| Publish | Upload MP4 + `upload.txt` to Supabase Storage (entry's folder); append `history.json`. |
+| Publish | ⟨laptop⟩ Write MP4 + `upload.txt` to the output folder (entry's folder); append `history.json` (committed + pushed). |
 
 **6.2 Edges and limits**
 - Validate invalid → Director (one retry). Invalid twice → **Style default** (style-bank defaults) → Asset resolver.
 - Critic pass → Upload text → Publish → End.
 - Critic fail → **Retry router** (max 2 attempts): render fault (text, encode) → Render; asset fault
   (silent music, wrong background colour) → Asset resolver.
-- More than 2 attempts → **Human review**: still published, but **flagged** on the website.
+- More than 2 attempts → **Human review**: still published, but **flagged** in the app.
 - Every node wrapped to emit status events (start, end, failure) without per-node duplication.
 
-### 7 Kaggle job
-**7.0 ⟨owner update 2026-12-12⟩ Mood pool:** keep **2 ready tracks per mood** in `styles.yaml` `music_moods` (6 moods →
-12 processed WAVs ≈ 42 MB in the private Supabase bucket). A **refill run** makes whatever is
-missing, as **one batch Kaggle run** (start-up and queue wait paid once): **nightly** (scheduled
-Actions run, quiet GPU hours) and **right after Create** used a track. Busy Kaggle → the refill
-stops at the 30-min limit and leaves the batch **pending**: the next refill collects it if Kaggle
-ran it later, replaces it if it is still stuck in the queue, waits only if it is running
-(⟨owner update 2026-12-13⟩, decisions.md). Create is unaffected while stock lasts. Each track: its mood's
-prompt from `styles.yaml`, fresh seed; a prompt+seed already in `history.json` is never made again. A used track
-leaves the pool and is recorded in `history.json`; it is never reused.
-
-**7.1 Actions side:** ⟨owner update 2026-12-12⟩ write the job (track list) into the notebook code → `kaggle kernels push` (T4) → poll
-status with **30-min timeout** → on done/timeout download output, check `manifest.json` → manifest
-OK: ⟨owner update 2026-12-12⟩ each good track saved to the mood pool in Supabase Storage (live job: under the entry). Music failed / manifest missing / timeout → run
-stops with a problem report (**no old track is reused**).
-
-**7.2 Notebook steps**
+### 7 Music on the laptop ⟨laptop⟩
+Replaces the Kaggle job and mood pool. Steps per track, same as the old notebook:
 
 | Step | Detail | On failure |
 |---|---|---|
-| Read job | ⟨owner update 2026-12-12⟩ embedded in the code: a list of tracks (mood, prompt, seed) | — |
-| GPU check | CUDA available, VRAM | Abort: write failed manifest, exit |
-| Music gen | ACE-Step 1.5, 18 s, per track | Retry once; then mark that track failed in manifest (⟨owner update 2026-12-12⟩ other tracks go on) |
+| GPU check | CUDA available, VRAM | Stop with a problem report |
+| Music gen | ACE-Step 1.5 turbo, 18 s, mood prompt + fresh seed, `[Instrumental]`, planner LM off | Retry once (new seed); then stop with a problem report |
 | Audio FX | ~0.9× speed, reverb, low-pass, normalise to −14 LUFS | — |
-| Validate | length, silence, loudness; flags → manifest | — |
-| Write outputs | MP4, WAV, `manifest.json` | — |
+| Validate | length, silence, loudness | Stop with a problem report |
+| Save | WAV + `manifest.json` in the entry's asset folder (reused by Retry / Re-render) | — |
 
-Each step sends a status event (internet on; status key in **Kaggle Secrets**, never in code).
+ACE-Step runs in its own Python environment (`~/.tamily-music`), started by the agent as a
+separate process so the GPU memory is freed when it ends. Each step writes a status event.
 
 ### 8 Render tool
 1. Inputs: Tamil text, English translation, meaning (locked), layout (fonts, boxes, palette), earthy
@@ -220,12 +192,12 @@ Each step sends a status event (internet on; status key in **Kaggle Secrets**, n
 8. Audio mux: trim to 15 s.
 9. Fades: 0.5 s in/out, picture and music.
 10. Encode: H.264, 30 fps, AAC, 1080×1920, 15 s.
-11. Errors: any FFmpeg error → error report (stage + stderr) to status store.
+11. Errors: any FFmpeg error → error report (stage + stderr) as a status event.
 12. Output: `short.mp4` → Critic → Upload text.
 
-### 9 Progress and problem reporting (website)
+### 9 Progress and problem reporting (local app)
 - Run header: run number, date, quote, overall state, progress bar, "stage X of Y", elapsed.
-- Stages grouped **Plan** (LangGraph), **Assets** (Kaggle), **Build** (LangGraph), each with icon + duration.
+- Stages grouped **Plan** (LangGraph), **Assets** (music + background), **Build** (LangGraph), each with icon + duration.
 - Statuses: **done, running, fallback, failed, stalled, waiting**.
 - Problem card for failed/fallback stage: where, error, likely cause, action taken, suggested fix;
   buttons **View log, Edit styles, Retry stage**.
@@ -233,11 +205,11 @@ Each step sends a status event (internet on; status key in **Kaggle Secrets**, n
   ```json
   {"run": 42, "group": "assets", "stage": "music_gen", "status": "failed",
    "started": "10:07:12", "ended": "10:13:22", "error": "CUDA out of memory",
-   "log_tail": "...last 40 lines...", "log_url": "<link to the Actions run>"}
+   "log_tail": "...last 40 lines..."}
   ```
 - Heartbeat every 30 s while running; none for 3 min → **stalled**.
 - Likely cause + fix from `errors.yaml` (e.g. "out of memory" → shorter gen/smaller settings;
-  "429" → LLM rate limit; "quota" → Kaggle hours used; "font" → Tamil font missing). Unknown → last log lines.
+  "429" → LLM rate limit; "font" → Tamil font missing). Unknown → last log lines.
 - **Retry stage** reruns from that stage, reusing outputs already made for this entry.
 - Redo a finished Short (before posting): **Re-render** (same music + colour; only text/layout
   re-rendered) and **Regenerate fresh** (same text, new music + new colour; discarded music and
@@ -266,21 +238,18 @@ Example quote: யாதும் ஊரே யாவரும் கேளி�
 | `styles.yaml` | Style bank: layouts, owner's allowed earthy colours, music prompt ideas per mood, defaults |
 | `history.json` | Every Short ever made: date, quote, background prompt, music prompt + ⟨owner update 2026-12-13⟩ `music_seed` (+ `music_track`), layout |
 | `errors.yaml` | Error text → likely cause → suggested fix |
-| `job.json` | Generated per run; ⟨owner update 2026-12-12⟩ written into the Kaggle notebook code (track list: mood, prompt, seed, durations) |
-| `music_pool.json` | ⟨owner update 2026-12-12⟩ Pool stock: ready tracks per mood (id, mood, prompt, seed, Storage path); kept beside the WAVs in the Supabase bucket |
-| `manifest.json` | Written by Kaggle; outputs and pass/fail flags per step |
+| `manifest.json` | ⟨laptop⟩ Written by the music step: prompt, seed, outputs and pass/fail flags per step |
 
-### 11 Security
-- Only the owner can Create or edit (Supabase Auth) — else anyone could burn Kaggle hours.
-- Tokens (GitHub, Kaggle, Gemini, Supabase service key) only in server-side secrets:
-  GitHub Actions secrets, Kaggle Secrets, Supabase Edge Function secrets. Never committed, never in browser.
-- Website uses only the Supabase anon key. RLS: only the owner's account reads status and calls the Edge Function.
+### 11 Security ⟨laptop⟩
+- The local server listens on the laptop only (`localhost`), so no login is needed.
+- The Gemini key stays in `C:\Users\<owner>\.tamily\gemini-key`; git push uses the Windows
+  credential manager. Nothing secret is committed or sent to the browser.
 
 ### 12 Decided and still open
-**Decided:** GitHub Pages; Supabase (login, Edge Function, status table); Gemini free API (Director,
-drafts); ⟨owner update⟩ Supabase Storage for assets and outputs (Google Drive removed); Tamil/translation/meaning as one still image in that order; plain
+**Decided:** ⟨laptop⟩ everything on the owner's laptop (local app, ACE-Step on the laptop GPU,
+output folder, git push); Gemini free API (Director, drafts); Tamil/translation/meaning as one still image in that order; plain
 earthy single colour with breathing; classic Tamil font; mood-matched music; auto text colour; one
-Short per Create; meaning in Tamil; 0.5 s fades; upload text Tamil + English; author in Tamil
+Short per Generate; meaning in Tamil; 0.5 s fades; upload text Tamil + English; author in Tamil
 script; text slightly above centre; Re-render + Regenerate fresh; two repos.
 
 **Open — ask the owner:** (1) exact earthy colour values for `styles.yaml`; (2) exact classic Tamil
@@ -326,41 +295,45 @@ live Kaggle job with a "waiting for Kaggle" status.
 once then style defaults; forced Critic failure routes to Render / Asset resolver correctly, stops
 after 2 attempts with human-review flag; quote in output identical to input in every test.
 
-**Phase 5 — GitHub Actions workflow.** `workflow_dispatch`, concurrency lock, pinned SHA; runs
-agent, publishes Release, appends history; all secrets from Actions secrets. ⟨owner update 2026-12-12⟩ Pool refill
-workflow: nightly schedule + started after each Create; one batch Kaggle run; busy Kaggle → fails
-quietly, retried next time.
-*Tests:* two quick triggers → one run at a time; config edit during run doesn't change it; Storage
-has the entry's MP4 + upload.txt; history.json updated.
+⟨laptop⟩ Phases 0–4 are done. The cloud phases (Actions workflow, Supabase status store,
+Supabase website) were built and then **removed on 2026-12-17**; Phases 5–9 are now:
 
-**Phase 6 — Status store + events.** Supabase status table; event format, heartbeat, stalled
-detection, errors.yaml matching; Kaggle steps send events too.
-*Tests:* every stage shows correct status + duration; killed runner shows stalled within 3 min;
-known error shows matching cause + fix; unknown error shows log tail.
+**Phase 5 — Music on the laptop.** `music/`: ACE-Step 1.5 turbo in its own environment, started
+by the asset resolver as a separate process; GPU check, generation, audio FX, validate, manifest
+(§7). Remove `kaggle/` and the Supabase half of `tools/storage.py`; the asset store is a local
+folder.
+*Tests:* one track = 18 s processed music at −14 LUFS with no vocals (owner listens); peak GPU
+memory fits 4 GB; forced failures (no GPU, generation error) give a problem report; retry of the
+same entry reuses its music; a different entry never gets another entry's music; prompt + seed
+already in history is never made again.
 
-**Phase 7 — Website.** Next.js static export on Pages, Supabase Auth, Edge Function for save +
-Create. Pages: monthly content editor (row per day: quote, author, source, meaning, translation,
-optional background/music/layout, approved) with **Draft with Gemini** (fills translation + Tamil
-meaning) then **Approve**; `styles.yaml` editor; save-as-commit; Create for a chosen day;
-Re-render / Regenerate fresh; live progress panel with problem cards + Retry stage; MP4 preview +
-download; title/description/hashtags with copy button. Editor warns on missing day or quote already in history.
-*Tests:* non-owner can't reach editor/Create; save creates a commit; Create starts a run and panel
-updates every 5 s; Retry stage resumes from that stage; video previews/downloads; Re-render keeps
-music + colour; Regenerate fresh gives new music + colour and records old as used; MP4 downloads
-via a signed URL; Delete removes the entry's Storage files; a paused Supabase project shows the
-paused message instead of a broken page.
+**Phase 6 — Local server.** `app/` in Tamily-back: serves the built app and an API on localhost —
+load/save config (validated like `tools.validate_config`, Tamil byte-for-byte, then git commit +
+push), Draft with Gemini, Generate / Re-render / Regenerate fresh / Retry stage (one run at a
+time), progress from `events.jsonl` (heartbeat + stalled), output files, Delete.
+*Tests:* save writes only that entry and makes one commit; Tamil bytes unchanged; two Generates →
+one run at a time; progress shows every stage with status + duration; a killed run shows stalled
+within 3 min; known error shows cause + fix; unknown error shows the log tail.
 
-**Phase 8 — End-to-end.** A week (7 Shorts) from the website; ≥1 forced failure per layer (LLM,
-Kaggle, render, Critic); uniqueness across months (quote, background prompt, music prompt + seed ⟨owner update 2026-12-13⟩); layouts
-rotate; total cost zero; Kaggle usage within weekly free hours.
+**Phase 7 — App screens.** Tamily-Front rewired to the local server: no login, no Supabase. Month
+editor (Draft with Gemini → Approve), styles editor, Generate, live progress panel with problem
+cards + Retry stage, MP4 preview + open folder, title/description/hashtags with Copy, Re-render,
+Regenerate fresh, Delete. One start file on the laptop starts everything.
+*Tests:* save creates a commit; Generate starts a run and the panel updates every 5 s; Retry stage
+resumes from that stage; video previews; Re-render keeps music + colour; Regenerate fresh gives new
+music + colour and records the old as used; Delete removes the entry's output files.
 
-**Phase 9 — Completion.** Owner edits, Creates, downloads a correct 15 s Short without code;
-every failure visible with where/why/what-to-do; all Phase 1–8 tests pass; README covers setup,
-secrets, adding authors/styles, recovery from each known error.
+**Phase 8 — End-to-end.** A week (7 Shorts) from the app; ≥1 forced failure per layer (LLM, music,
+render, Critic); uniqueness across months (quote, background, music prompt + seed); layouts rotate;
+total cost zero; laptop stays within GPU memory and disk.
+
+**Phase 9 — Completion.** Owner edits, Generates and gets a correct 15 s Short without code; every
+failure visible with where/why/what-to-do; all Phase 1–8 tests pass; README covers setup, adding
+authors/styles, and recovery from each known error.
 
 ### 14 Non-negotiable rules
 1. Free tools and services only. 2. Never alter the Tamil quote. 3. Never use existing songs or
 edits of them; music is generated. 4. Shorts only, ≤ 15 s, 1080×1920. 5. Only deceased authors and
 leaders. 6. System produces video + title/description/hashtags; owner uploads. 7. Secrets never
-leave server-side storage. 8. No Short ever repeated: each quote once, new music + background every
+leave the owner's key files (never committed, never in the browser). 8. No Short ever repeated: each quote once, new music + background every
 Short. 9. Ask the owner about open decisions instead of assuming.
