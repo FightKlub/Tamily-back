@@ -53,8 +53,9 @@ MP4 + upload text in a folder and upload to YouTube by hand. GitHub only stores 
   (this entry's saved music, else **ACE-Step on the laptop**; FFmpeg background) → Render →
   Critic → [Retry router ≤ 2 → Human review, flagged] → Upload text → Publish (output folder +
   `history.json`, committed and pushed to GitHub).
-- Leftovers being replaced (Phase 5): `kaggle/` (pool + notebook) and the Supabase half of
-  `tools/storage.py`. Gone (2026-12-17): Actions, Supabase, Kaggle as the music source.
+- Asset store: `~/.tamily-store/entries/<date>/` (assets.json, music.wav, short.mp4, upload.txt);
+  finished Shorts copied to `output_dir` (`config/agent.yaml`) = `C:\Users\jerom\Videos\Tamily\<date>\`.
+  Gone: Actions, Supabase, Kaggle (2026-12-17; code removed in Phase 5).
 
 ## Stack and commands
 - Python ≥ 3.11 via **uv**: `uv sync`, `uv run pytest -q`, `uvx ruff check .`, `uvx ruff format .`.
@@ -66,8 +67,11 @@ MP4 + upload text in a folder and upload to YouTube by hand. GitHub only stores 
   `~/.tamily-music/ACE-Step-1.5`; `bash scripts/music_models.sh` downloads only the weights we use
   (no planner LM; resumable, SHA-256 checked); benchmark: `.venv/bin/python
   .../scripts/music_bench.py OUT [--duration=22]` run from that folder (~2.5 min per track).
-- Agent: `python -m agent.run --date D [--mode create|rerender|fresh] [--local DIR] [--fake-llm]
-  [--simulate ...]` in WSL with `TAMILY_KEY_DIR=/mnt/c/Users/jerom/.tamily`. Events:
+  One test track via the runner: `~/.venvs/tamily-back/bin/python -m music.runner "PROMPT"` (WSL).
+  Settings: `config/music.yaml`.
+- Agent: `python -m agent.run --date D [--mode create|rerender|fresh] [--store DIR] [--output DIR]
+  [--config DIR] [--fake-llm] [--simulate ...]` in WSL (venv `~/.venvs/tamily-back`) with
+  `TAMILY_KEY_DIR=/mnt/c/Users/jerom/.tamily`. One real Short ≈ 3.5 min. Events:
   `runs/<run>/events.jsonl`. Gemini models: `config/agent.yaml`. Test entry: 2099-01-01
   (`python -m tools.trial_entry`).
 - Git push from WSL uses Windows' Git Credential Manager (works; no token stored in WSL).

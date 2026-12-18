@@ -82,6 +82,24 @@ def test_publish_puts_files(plan, tmp_path):
     assert store.get(files[1]).decode("utf-8") == "TITLE\nx\n"
 
 
+def test_publish_copies_the_short_to_the_output_folder(plan, tmp_path):
+    p, _ = plan
+    store = LocalStorage(tmp_path / "b")
+    video = tmp_path / "short.mp4"
+    video.write_bytes(b"mp4")
+    text = f"TITLE\n{p.quote}\n"  # the quote must arrive byte-for-byte
+    out = tmp_path / "Videos" / "Tamily"
+    files = pub.publish(store, p, video, text, tmp_path, out)
+    day = out / AGENT_DATE
+    assert files[2:] == [str(day / "short.mp4"), str(day / "upload.txt")]
+    assert (day / "short.mp4").read_bytes() == b"mp4"
+    assert (day / "upload.txt").read_bytes() == text.encode("utf-8")
+    video.write_bytes(b"mp4 v2")  # a re-made Short replaces the old one; no part files left
+    pub.publish(store, p, video, text, tmp_path, out)
+    assert (day / "short.mp4").read_bytes() == b"mp4 v2"
+    assert sorted(f.name for f in day.iterdir()) == ["short.mp4", "upload.txt"]
+
+
 def test_history_rows_and_replacement(plan, agent_cfg):
     p, _ = plan
     t1 = {"id": "calm-1", "prompt": "calm prompt", "seed": 5}

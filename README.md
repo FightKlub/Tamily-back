@@ -22,7 +22,7 @@ WSL Ubuntu, not native Windows. Music: `bash scripts/music_setup.sh` in WSL (ACE
 |---|---|
 | `agent/` | LangGraph agent |
 | `tools/` | render, background, audio fx, checks, local asset store, config validator |
-| `music/` | ACE-Step 1.5 on the laptop GPU (Phase 5; `kaggle/` until then) |
+| `music/` | ACE-Step 1.5 on the laptop GPU: `generate.py` (in the ACE-Step venv) + `runner.py` |
 | `app/` | local server for the app (Phase 6) |
 | `config/` | monthly content, styles, authors, errors, history, JSON schemas |
 | `assets/fonts/` | Tiro Tamil + EB Garamond (SIL OFL) |

@@ -1,5 +1,5 @@
-# LangGraph agent settings (brief §6). NOT secrets: the Gemini key comes from the
-# GEMINI_API_KEY environment variable (Actions) or ~/.tamily/gemini-key (owner's PC).
+# LangGraph agent settings (brief §6). NOT secrets: the Gemini key comes from
+# ~/.tamily/gemini-key (or TAMILY_KEY_DIR / GEMINI_API_KEY), never from this file.
 gemini_model: gemini-3.5-flash-lite   # picked by the live test in Phase 4 slice 1
 gemini_fallback_models:               # tried in order if the model above is unavailable
   - gemini-3.6-flash
@@ -11,3 +11,6 @@ template_hashtags:     # owner 2026-12-14: used in the fallback upload.txt (and 
   - "#Tamil"
   - "#TamilQuotes"
   - "#Shorts"
+# owner 2026-12-18: each finished Short (short.mp4 + upload.txt) goes to <output_dir>/<date>/.
+# WSL path of C:\Users\jerom\Videos\Tamily (the agent runs in WSL).
+output_dir: /mnt/c/Users/jerom/Videos/Tamily

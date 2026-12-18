@@ -17,7 +17,7 @@ flowchart TD
   CO --> AM
   AM --> FD["Fades<br/>0.5 s in · 0.5 s out · picture + music"]
   FD --> EN{"Encode<br/>H.264 · 30 fps · AAC · 1080×1920"}
-  EN -- error --> ER["Error report<br/>stage + stderr"] -.-> SS[("Supabase status table")]
+  EN -- error --> ER["Error report<br/>stage + stderr"] -.-> SS[("runs/&lt;run&gt;/events.jsonl")]
   EN --> OUT["short.mp4"] --> CR["Critic node · LangGraph"]
 
   classDef inp fill:#eeeeee,stroke:#666,color:#222

@@ -44,6 +44,7 @@ class Deps:
     render: Callable = render_tool.render
     critic: Callable = critic_tool
     styles: dict = field(default_factory=dict)
+    output_dir: Path | None = None  # finished Shorts are copied to <output_dir>/<date>/
 
     def __post_init__(self):
         self.workdir = Path(self.workdir)
@@ -176,7 +177,7 @@ def build_graph(deps: Deps, reporter: Reporter):
     def publish(state):
         plan = Plan(**state["plan"])
         files = pub.publish(deps.store, plan, Path(state["video"]), state["upload_text"],
-                            deps.workdir)  # fmt: skip
+                            deps.workdir, deps.output_dir)  # fmt: skip
         rows = pub.history_rows(plan, state["assets"]["track"], state.get("retired", []),
                                 state.get("flagged", False))  # fmt: skip
         pub.append_history(rows, deps.config_dir)

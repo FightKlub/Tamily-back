@@ -13,7 +13,7 @@ Check, in this priority order:
 1. **Text lock**: any path where the Tamil quote, approved translation, meaning or Tamil author
    name could be changed (LLM output written back, normalisation, strip(), re-encoding, YAML
    dump without allow_unicode, non-UTF-8 file I/O).
-2. **Secrets**: tokens in code, logs, status events, website bundle, job.json, or Kaggle notebook.
+2. **Secrets**: keys in code, logs, status events, website bundle, job.json or git history.
 3. **Free-only**: any paid service, paid tier, or non-commercial licence (e.g. Suno free).
 4. **Format rules**: 15 s / 1080×1920 / 30 fps / H.264+AAC / 0.5 s fades / text slightly above
    centre / no channel name / one plain earthy colour from styles.yaml.

@@ -27,8 +27,8 @@ CUDA works, no driver update needed.
 - Peak 4.48 GB is a little above the card's 4 GB: the Windows driver lends shared system memory.
   It ran fine; the runner records it per track.
 - Disk: `~/.tamily-music` = 15 GB (env 8.6 GB + weights ~6 GB); C: has 34 GB left.
-- Listening: owner checks `C:\Users\jerom\Music\Tamily-test\ace-step-test-1.wav` (18 s) and
-  `ace-step-test-22s.wav`. Verdict: _pending_.
+- Listening: owner checked `C:\Users\jerom\Music\Tamily-test\ace-step-test-1.wav` (18 s) and
+  `ace-step-test-22s.wav`. Verdict: fine (2026-12-18).
 
 ## Slices (build order)
 
@@ -52,8 +52,9 @@ entry), the Supabase half of `tools/storage.py` (keep the local store), their te
 drop Kaggle/Supabase rows, add ACE-Step rows (CUDA out of memory, model download failed, no GPU).
 - Test: full suite in WSL; `rg -i "kaggle|supabase"` finds only history docs.
 
-**4. Output folder** — Publish writes `<output>/<date>/short.mp4` + `upload.txt` (folder: question
-below); `history.json` rows committed locally (push comes with the Phase 6 server).
+**4. Output folder** — Publish writes `<output>/<date>/short.mp4` + `upload.txt`
+(`output_dir` in `config/agent.yaml`). Committing + pushing `history.json` moves to the Phase 6
+server, which commits and pushes config edits anyway (one place for git).
 - Test: one real end-to-end run on the 2099-01-01 test entry with real music.
 
 ## Acceptance tests (brief Phase 5)
@@ -66,11 +67,10 @@ below); `history.json` rows committed locally (push comes with the Phase 6 serve
 | a different entry never gets another entry's music | pytest |
 | prompt + seed in history never made again | pytest |
 
-## Questions for the owner
-1. **Output folder** — proposed `C:\Users\jerom\Videos\Tamily\<date>\` (open it from Windows
-   Explorer). Another place?
+## Questions for the owner (answered 2026-12-18)
+1. **Output folder** — `C:\Users\jerom\Videos\Tamily\<date>\` (approved).
 2. ~~Ready-made stock if slow~~ — not needed: one track takes about 2.5 min.
-3. **Does the test music sound right?** (two WAVs above.)
+3. **Does the test music sound right?** — yes ("fine good"); plan approved.
 
 ## Risks and fallbacks
 - **4 GB GPU**: OOM → offload + INT8 already on; fallback: shorter steps, or Stable Audio 3 Small
@@ -80,5 +80,24 @@ below); `history.json` rows committed locally (push comes with the Phase 6 serve
   checks SHA-256.
 
 ## Progress log
+- 2026-12-18 — **Slice 1** (`5ac2021`): `music/generate.py` + `music/runner.py`, `config/music.yaml`.
+  17 tests (fake GPU/generator, retry, OOM, timeout, crash, stale manifest, missing install,
+  silence inside the 15 s, fresh seeds). Real run through the runner: 119 s, −14.0 LUFS, no
+  silence in the 15 s used, peak GPU 4.48 GB.
+- 2026-12-18 — **Slices 2–3** (`263b31c`): asset resolver makes a new track on the laptop (or
+  reuses the entry's own on retry); prompt + seed never in history or any entry's assets; music
+  steps shown as `assets/music:<step>` + `assets/music_gen` with time and peak GPU. Store = local
+  folder (`--store`, default `~/.tamily-store`). Removed `kaggle/`, `config/kaggle.yaml` (+ schema),
+  the Supabase half of `tools/storage.py` and their tests; errors.yaml has laptop GPU / ACE-Step
+  rows. WSL suite 234 passed, 1 skipped. Line endings: working files converted back to LF.
+- 2026-12-18 — **Slice 4**: Publish copies `short.mp4` + `upload.txt` to the output folder
+  (atomic: a half-copied file never looks finished). Real end-to-end run on the 2099-01-01 trial
+  entry (copied config, real Gemini, real ACE-Step): Generate → finished Short in ~3 min 20 s
+  (music 113 s); MP4 1080×1920, 30 fps, H.264 + AAC 48 kHz, 15.0 s, −13.5 LUFS; Critic passed.
+  Upload text fell back to the template (one Gemini timeout; then its Tamil line was rejected
+  because the trial entry's placeholder author name is the quote's first word) — fallback worked
+  as designed. Diagrams (langgraph, render-pipeline) updated; stale SVGs removed. Kaggle/Supabase
+  words left only in history docs and in the secret guards (`.claude/hooks/guard.py`,
+  `settings.json` deny rules, `.gitignore`), which still protect old keys.
 
 ## Gate result

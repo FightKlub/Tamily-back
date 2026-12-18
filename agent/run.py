@@ -76,6 +76,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--date", required=True)
     ap.add_argument("--mode", choices=["create", "rerender", "fresh"], default="create")
     ap.add_argument("--store", type=Path, default=DEFAULT_STORE, help="asset store folder")
+    ap.add_argument(
+        "--output",
+        type=Path,
+        help="finished Shorts folder (default: output_dir in config/agent.yaml)",
+    )
     ap.add_argument("--fake-llm", action="store_true", help="no Gemini (offline tests)")
     ap.add_argument("--simulate", choices=SIMULATIONS)
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
@@ -94,8 +99,10 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_agent_settings(a.config)
     llm = FakeLLM(FAKE_ANSWERS) if a.fake_llm else GeminiLLM(load_gemini_key(), settings.models)
     store = LocalStorage(a.store.expanduser())
+    output = a.output or (Path(settings.output_dir) if settings.output_dir else None)
+    output = output.expanduser() if output else None
     deps = Deps(store=store, llm=llm, make_music=lambda m, d: {}, workdir=work,
-                config_dir=a.config, settings=settings)  # fmt: skip
+                config_dir=a.config, settings=settings, output_dir=output)  # fmt: skip
     music_sim = a.simulate.removeprefix("music_") if (a.simulate or "").startswith("music_") \
         else None  # fmt: skip
     deps.make_music = local_music(store, reporter, work / "music", deps.styles, a.config,

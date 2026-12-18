@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: Use for docs/API lookups and fact-finding that would bloat the main context - library versions and usage (LangGraph, ACE-Step, Kaggle CLI, Supabase, Gemini free tier, FFmpeg filters, Pillow raqm), reading long files, checking free-tier limits and licences. Read-only. Returns a short answer, not raw dumps.
+description: Use for docs/API lookups and fact-finding that would bloat the main context - library versions and usage (LangGraph, ACE-Step, PyTorch/CUDA in WSL, Gemini free tier, FFmpeg filters, Pillow raqm, Next.js), reading long files, checking free-tier limits and licences. Read-only. Returns a short answer, not raw dumps.
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: haiku
 ---

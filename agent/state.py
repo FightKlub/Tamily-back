@@ -70,6 +70,7 @@ class AgentSettings:
     max_retries: int = 2
     llm_attempts: int = 2
     template_hashtags: list[str] = field(default_factory=lambda: ["#Tamil", "#Shorts"])
+    output_dir: str = ""  # finished Shorts: <output_dir>/<date>/ ("" = store only)
 
     @property
     def models(self) -> list[str]:

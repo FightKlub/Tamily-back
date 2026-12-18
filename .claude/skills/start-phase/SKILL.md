@@ -6,11 +6,10 @@ argument-hint: <phase number>
 
 Start Phase $ARGUMENTS.
 
-0. **MCP switch check (always first).** From the "MCP servers per phase" table in CLAUDE.md, tell
-   the owner exactly which servers to turn ON and which OFF in `/mcp` for this phase (GitHub,
-   Supabase, Kaggle; Gmail, Google Calendar, Claude Docs always OFF). Then **stop and wait for his
-   "done"**. Afterwards, check the tools you need are really there; if a needed server is missing or
-   failing, ask instead of working around it.
+0. **MCP check (always first).** CLAUDE.md "MCP servers": the laptop phases need none (GitHub via
+   plain `git`; Gmail, Google Calendar, Claude Docs always OFF). If this phase does need a server,
+   ask the owner to switch it on in `/mcp` and **wait for their "done"**; then check the tools are
+   really there, and ask instead of working around a missing one.
 1. **Gate check.** If N > 0, open `docs/plans/phase-(N-1).md` and confirm its "Gate result" says
    PASS. If not, stop and tell the user which tests are still open.
 2. **Read only what's needed:** Phase N in `docs/brief.md` (Part C) and the Part B sections it

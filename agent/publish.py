@@ -3,13 +3,15 @@
 upload.txt: Gemini writes ONLY the title halves, one Tamil + one English line and extra
 hashtags. CODE inserts the quote, author_ta, translation and meaning byte-for-byte (hard rule 2).
 Gemini failing twice -> the fixed template (owner 2026-12-14), status "fallback".
-Publish: short.mp4 + upload.txt to entries/<date>/ and history.json rows (committed in Phase 5).
+Publish: short.mp4 + upload.txt to the store's entries/<date>/ and to the owner's output folder
+(<output_dir>/<date>/, owner 2026-12-18), and history.json rows.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import shutil
 from pathlib import Path
 
 from agent.llm import LLM, ask
@@ -183,10 +185,20 @@ def append_history(rows: list[dict], config_dir: Path = DEFAULT_CONFIG) -> list[
     return kept
 
 
-def publish(store: Storage, plan: Plan, video: Path, upload: str, workdir: Path) -> list[str]:
-    folder = entry_prefix(plan.date)
+def publish(store: Storage, plan: Plan, video: Path, upload: str, workdir: Path,
+            output_dir: Path | None = None) -> list[str]:  # fmt: skip
+    folder = entry_prefix(plan.date)  # also checks the date: no path tricks in the output folder
     txt = Path(workdir) / "upload.txt"
     txt.write_bytes(upload.encode("utf-8"))  # exact bytes: no Windows newline translation
     put_file(store, f"{folder}/short.mp4", Path(video))
     put_file(store, f"{folder}/upload.txt", txt)
-    return [f"{folder}/short.mp4", f"{folder}/upload.txt"]
+    files = [f"{folder}/short.mp4", f"{folder}/upload.txt"]
+    if output_dir:
+        out = Path(output_dir) / plan.date
+        out.mkdir(parents=True, exist_ok=True)
+        for src in (Path(video), txt):
+            tmp = out / f".{src.name}.part"  # a half-copied file never looks finished
+            shutil.copyfile(src, tmp)
+            tmp.replace(out / src.name)
+            files.append(str(out / src.name))
+    return files
