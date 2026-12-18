@@ -226,3 +226,10 @@ here with a date. Never decide silently.
   fine). Benchmark: ~2.5 min per track on the laptop (offload + INT8); tracks end in silence, so
   ask for 22 s and keep 15 s. Planner LM is never downloaded. **Output folder:**
   `C:\Users\jerom\Videos\Tamily\<date>\` (short.mp4 + upload.txt). No ready-made stock needed.
+- 2026-12-19 — **Phase 6 (local server) decisions** (owner): (1) a second Generate while a Short
+  is being made is **refused with a message** (one run at a time, no queue). (2) Work files in
+  `~/.tamily-store` are **cleaned after 7 days** (checked when the app starts); tracks of cleaned
+  entries stay recorded so they never repeat. (3) A **flagged** Short gets an extra
+  `CHECK-BEFORE-UPLOAD.txt` in `Videos\Tamily\<date>\` saying what the check found; `short.mp4`
+  keeps its name. (4) **Delete** removes the day's work files **and** its `Videos\Tamily\<date>`
+  folder; the entry text and history stay.
