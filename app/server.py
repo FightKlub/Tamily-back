@@ -229,10 +229,16 @@ def _stderr(s: str) -> None:
     print(s, file=sys.stderr)
 
 
+class _Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address) -> None:
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # a browser stopped loading: fine
+            super().handle_error(request, client_address)
+
+
 def serve(routes: Routes, site: Path | None, port: int = 3000, host: str = "127.0.0.1",
           log: Callable[[str], None] = _stderr) -> ThreadingHTTPServer:  # fmt: skip
     """A ready (not yet serving) server; call `.serve_forever()`. Port 0 = any free port."""
-    srv = ThreadingHTTPServer((host, port), make_handler(routes, site, port, log))
+    srv = _Server((host, port), make_handler(routes, site, port, log))
     if port == 0:  # tests: the real port is known only now
         real = srv.server_address[1]
         srv.RequestHandlerClass = make_handler(routes, site, real, log)

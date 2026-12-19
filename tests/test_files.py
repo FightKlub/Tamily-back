@@ -272,6 +272,26 @@ def test_files_delete_and_open_through_the_api(server, env):
     assert call(port, "POST", "/api/delete", {"date": "nope"})[0] == 400
 
 
+def test_day_says_what_there_is(server, env):
+    port, _, _ = server
+    _, store, out = env
+
+    def day() -> dict:
+        st, _, body = call(port, "GET", f"/api/day?d={DAY}")
+        assert st == 200
+        return json.loads(body)
+
+    d = day()
+    assert not d["video"] and not d["music_saved"] and d["upload"] is None
+    folder = make_output(out, DAY)
+    fill_day(store, DAY, [track(1)])
+    (folder / files.CHECK_NOTE).write_bytes(b"look")
+    d = day()
+    assert d["video"] and d["version"] and d["music_saved"]
+    assert d["upload"] == "title\n" and d["check"] == "look"
+    assert call(port, "GET", "/api/day?d=x")[0] == 400
+
+
 def test_startup_cleans_and_commits(server, env):
     _, s, _ = server
     cfg, store, _ = env

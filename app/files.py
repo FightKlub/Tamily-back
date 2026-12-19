@@ -26,6 +26,7 @@ from tools.storage import (
     cleanup,
     delete_entry,
     entry_prefix,
+    exists,
     get_json,
 )
 from tools.trial_entry import TRIAL_DATE
@@ -46,6 +47,25 @@ def output_file(output: Path, date: object, name: str) -> Path:
     if not p.is_file():
         raise ApiError(f"{name} for {date} is not there (not made yet, or deleted)", 404)
     return p
+
+
+def day_files(store: LocalStorage, output: Path | None, date: object) -> dict:
+    """What there is of a day: the finished Short (Videos\\Tamily) and whether its music is still
+    saved, so Re-render is possible (work files go after 7 days)."""
+    date = _date(date)
+    folder = output / date if output else None
+
+    def text(name: str) -> str | None:
+        p = folder / name if folder else None
+        return p.read_bytes().decode("utf-8") if p and p.is_file() else None
+
+    video = folder / "short.mp4" if folder else None
+    made = video.stat().st_mtime_ns if video and video.is_file() else None
+    assets = get_json(store, f"{entry_prefix(date)}/assets.json", default={}) or {}
+    return {"date": date, "video": made is not None, "version": str(made or ""),
+            "upload": text("upload.txt"), "check": text(CHECK_NOTE),
+            "music_saved": bool(assets.get("track")) and exists(
+                store, f"{entry_prefix(date)}/music.wav")}  # fmt: skip
 
 
 def record_tracks(store: LocalStorage, config_dir: Path, dates: list[str]) -> int:

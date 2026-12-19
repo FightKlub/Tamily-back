@@ -115,6 +115,7 @@ def build_routes(s: AppSettings, runs: Runs | None = None) -> Routes:
             history = runs.commit_history()
         return {**out, "history": history}
 
+    r.add_get("/api/day", lambda q, b: files.day_files(store, output_dir(s), q.get("d")))
     r.add_get_prefix("/api/files/", get_file)
     r.add_post("/api/delete", delete)
     r.add_post("/api/open_folder", lambda q, b: files.open_folder(output_dir(s), b.get("date"),
