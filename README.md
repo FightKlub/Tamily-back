@@ -14,7 +14,8 @@ uv run pytest -q                          # tests
 uv run python -m tools.validate_config    # check every file in config/
 uvx ruff check .                          # lint
 ```
-Run the app (in WSL): `python -m app`, then open http://localhost:3000 in the Windows browser.
+Use the app: double-click the Tamily shortcut on the Desktop (`Tamily-Front/Start Tamily.cmd`).
+By hand, in WSL: `bash scripts/app.sh`, then open http://localhost:3000 in Windows.
 Render code and its tests need ffmpeg, Tesseract (+ Tamil) and Pillow with libraqm: run them in
 WSL Ubuntu, not native Windows. Music: `bash scripts/music_setup.sh` in WSL (ACE-Step 1.5).
 

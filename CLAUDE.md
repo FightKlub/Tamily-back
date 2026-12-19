@@ -78,6 +78,8 @@ MP4 + upload text in a folder and upload to YouTube by hand. GitHub only stores 
   open `http://localhost:3000` in Windows. Serves `../Tamily-Front/out` + `/api`; sets
   `TAMILY_KEY_DIR` from `agent.yaml` `key_dir`; at start cleans work files > 7 days (tracks
   recorded to history first) and commits history. Runs in `runs/<run>/` (run.json, heartbeat).
+- Owner's start: Desktop shortcut → `../Tamily-Front/Start Tamily.cmd` → `scripts/app.sh` (WSL).
+  Browser tests of the whole app: `npm run build && npm run e2e` in Tamily-Front (uses `tests/e2e/`).
 - Git push from WSL uses Windows' Git Credential Manager (works; no token stored in WSL).
 - Fill in exact commands as they become real. Keep this file < 200 lines.
 
