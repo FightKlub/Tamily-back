@@ -233,3 +233,10 @@ here with a date. Never decide silently.
   `CHECK-BEFORE-UPLOAD.txt` in `Videos\Tamily\<date>\` saying what the check found; `short.mp4`
   keeps its name. (4) **Delete** removes the day's work files **and** its `Videos\Tamily\<date>`
   folder; the entry text and history stay.
+- 2026-12-19 — **Phase 7 (app screens) decisions** (owner): (1) **Upload text:** clearer prompt, and
+  **keep the good parts**: a Gemini part that breaks a check is dropped or comes from the template,
+  the rest stays (changes 2026-12-14, where one bad part meant the whole template). The check itself
+  stays as strict. (2) **Test runs** stay in the app, in a closed "Test tools" section at the bottom
+  of Progress; they use a copy of the config, so quotes and `history.json` are not touched.
+  (3) **Start:** a Desktop shortcut; the server runs in a minimised window, the browser opens by
+  itself, closing the window stops the app.
