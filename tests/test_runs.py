@@ -75,7 +75,7 @@ def test_every_stage_has_status_and_duration(tmp_path):
         FULL,
         result={"state": "done", "flagged": False, "ended": iso(T0 + timedelta(seconds=142))},
     )
-    r = progress.read_run(d, alive=lambda p: False, now=T0 + timedelta(hours=1))
+    r = progress.read_run(d, alive=lambda p, run: False, now=T0 + timedelta(hours=1))
     assert r["state"] == "done" and r["duration_s"] == 142
     got = {s["stage"]: (s["group"], s["status"], s["duration_s"]) for s in r["stages"]}
     assert got == {"load_job": ("plan", "done", 1), "director": ("plan", "done", 3),
@@ -91,7 +91,7 @@ def test_known_error_shows_cause_and_fix_unknown_shows_log_tail(tmp_path):
                            error="music gpu failed: no GPU", cause="GPU not visible",
                            fix="restart", log_tail="...")]  # fmt: skip
     r = progress.read_run(write_run(tmp_path / "a", known, result={"state": "failed"}),
-                          alive=lambda p: False, now=T0)  # fmt: skip
+                          alive=lambda p, run: False, now=T0)  # fmt: skip
     bad = [s for s in r["stages"] if s["status"] == "failed"]
     assert r["state"] == "failed" and bad[0]["cause"] == "GPU not visible" and bad[0]["fix"]
     unknown = FULL[:9] + [
@@ -105,7 +105,7 @@ def test_known_error_shows_cause_and_fix_unknown_shows_log_tail(tmp_path):
         )
     ]
     r = progress.read_run(write_run(tmp_path / "b", unknown, result={"state": "failed"}),
-                          alive=lambda p: False, now=T0)  # fmt: skip
+                          alive=lambda p, run: False, now=T0)  # fmt: skip
     bad = next(s for s in r["stages"] if s["status"] == "failed")
     assert bad["cause"] is None and "RuntimeError: boom" in bad["log_tail"]
 
@@ -113,10 +113,10 @@ def test_known_error_shows_cause_and_fix_unknown_shows_log_tail(tmp_path):
 def test_running_then_stalled_after_3_minutes_without_a_sign_of_life(tmp_path):
     d = write_run(tmp_path / "r", FULL[:6])  # music_gen running, no result yet
     at = T0 + timedelta(seconds=6)
-    r = progress.read_run(d, alive=lambda p: True, now=at + timedelta(seconds=170))
+    r = progress.read_run(d, alive=lambda p, run: True, now=at + timedelta(seconds=170))
     assert r["state"] == "running"
     assert next(s for s in r["stages"] if s["stage"] == "music_gen")["status"] == "running"
-    r = progress.read_run(d, alive=lambda p: True, now=at + timedelta(seconds=181))
+    r = progress.read_run(d, alive=lambda p, run: True, now=at + timedelta(seconds=181))
     assert r["state"] == "stalled"
     st = next(s for s in r["stages"] if s["stage"] == "music_gen")
     assert st["status"] == "stalled" and st["fix"].startswith("Press Retry stage")
@@ -127,20 +127,20 @@ def test_heartbeat_keeps_a_long_stage_running(tmp_path):
     (d / "heartbeat").write_text("x", "utf-8")
     beat = (T0 + timedelta(seconds=290)).timestamp()
     os.utime(d / "heartbeat", (beat, beat))
-    r = progress.read_run(d, alive=lambda p: True, now=T0 + timedelta(seconds=300))
+    r = progress.read_run(d, alive=lambda p, run: True, now=T0 + timedelta(seconds=300))
     assert r["state"] == "running"
 
 
 def test_killed_process_is_stalled_at_once(tmp_path):
     d = write_run(tmp_path / "r", FULL[:6])
-    r = progress.read_run(d, alive=lambda p: False, now=T0 + timedelta(seconds=10))
+    r = progress.read_run(d, alive=lambda p, run: False, now=T0 + timedelta(seconds=10))
     assert r["state"] == "stalled"
 
 
 def test_crash_before_any_event_still_shows_a_problem(tmp_path):
     d = write_run(tmp_path / "r", [], result={"state": "failed", "error": "no Gemini key"})
     (d / "agent.log").write_text("Traceback\nLLMError: no Gemini key\n", "utf-8")
-    r = progress.read_run(d, alive=lambda p: False, now=T0)
+    r = progress.read_run(d, alive=lambda p, run: False, now=T0)
     assert r["state"] == "failed" and r["stages"][0]["error"] == "no Gemini key"
     assert "LLMError" in r["stages"][0]["log_tail"]
 
@@ -150,7 +150,7 @@ def test_retry_counts_attempts(tmp_path):
                       ev("render", "running", T0 + timedelta(seconds=130), "build"),
                       ev("render", "done", T0 + timedelta(seconds=133), "build")]  # fmt: skip
     r = progress.read_run(write_run(tmp_path / "r", evs, result={"state": "done"}),
-                          alive=lambda p: False, now=T0)  # fmt: skip
+                          alive=lambda p, run: False, now=T0)  # fmt: skip
     render = next(s for s in r["stages"] if s["stage"] == "render")
     assert render["attempt"] == 2 and render["duration_s"] == 3
 
@@ -160,6 +160,21 @@ def test_retry_mode_mapping():
         assert retry_mode("fresh", stage) == "rerender"
     assert retry_mode("fresh", "asset_resolver") == "fresh"
     assert retry_mode("create", "director") == "create"
+
+
+def test_old_run_with_an_exit_code_is_never_active(tmp_path):
+    write_run(tmp_path / "old", [], info={"exit_code": -9})
+    r = Runs(tmp_path, tmp_path, tmp_path, None, tmp_path, alive=lambda p, run: True)
+    assert r.active() is None
+    write_run(tmp_path / "now", [])
+    assert r.active() == "now"
+
+
+def test_failure_before_the_first_stage_shows_cause_and_fix(tmp_path):
+    d = write_run(tmp_path / "r", [],
+                  result={"state": "failed", "error": "LLMError: no Gemini key: x"})  # fmt: skip
+    r = progress.read_run(d, alive=lambda p, run: False, now=T0)
+    assert "Gemini key" in r["stages"][-1]["cause"] and "secrets.md" in r["stages"][-1]["fix"]
 
 
 # ---------------------------------------------------------------- real processes (WSL)
@@ -279,3 +294,24 @@ def test_bad_requests_refused(tmp_path):
     with pytest.raises(ApiError) as e:
         r.retry("nope", "render")
     assert e.value.status == 404
+
+
+@linux
+def test_reused_pid_of_another_run_is_not_this_run(runs, monkeypatch):
+    monkeypatch.setenv("FAKE_SLEEP", "2")
+    key = runs.create("2026-12-15")["run"]
+    pid = json.loads((runs.dir / key / "run.json").read_text("utf-8"))["pid"]
+    assert runs.alive(pid, key) and not runs.alive(pid, "2026-12-01-090000")
+    wait_done(runs, key)
+
+
+@linux
+def test_restarted_server_commits_the_history_of_a_running_run(runs, monkeypatch):
+    monkeypatch.setenv("FAKE_SLEEP", "2")
+    monkeypatch.setenv("FAKE_HISTORY", str(runs.config_dir / "history.json"))
+    monkeypatch.setattr(runs, "_wait", lambda proc, work: proc.wait())  # the old server is gone
+    runs.create("2026-12-15")
+    new = Runs(runs.repo, runs.dir, runs.store, None, runs.config_dir, push=False)
+    t = new.adopt(every=0.1)
+    t.join(20)
+    assert "History" in git(runs.repo, "log", "-1", "--format=%s")

@@ -8,8 +8,7 @@ folder. The finished Short is also copied to the owner's output folder by Publis
 
 CLI:
     python -m tools.storage list [--prefix P]
-    python -m tools.storage delete --date YYYY-MM-DD
-    python -m tools.storage cleanup [--days 7] [--dry-run]
+    python -m tools.storage cleanup --dry-run [--days 7]   (lists only; the app deletes)
     python -m tools.storage --store DIR ...   (another folder)
 """
 
@@ -183,24 +182,20 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     ls = sub.add_parser("list")
     ls.add_argument("--prefix", default="")
-    de = sub.add_parser("delete")
-    de.add_argument("--date", required=True)
     cl = sub.add_parser("cleanup")
     cl.add_argument("--days", type=int, default=CLEANUP_DAYS)
-    cl.add_argument("--dry-run", action="store_true")
+    cl.add_argument("--dry-run", action="store_true", required=True,
+                    help="only lists: the app deletes, after recording the tracks in "
+                         "history.json (hard rule 8)")  # fmt: skip
     args = ap.parse_args(argv)
     try:
         store = LocalStorage(args.store.expanduser())
         if args.cmd == "list":
             for o in store.list(args.prefix):
                 print(f"{o.created_at:%Y-%m-%d %H:%M}  {o.size:>10}  {o.path}")
-        elif args.cmd == "delete":
-            gone = delete_entry(store, args.date)
-            print(f"deleted {len(gone)} file(s) of {args.date}")
         else:
-            gone = cleanup(store, args.days, dry_run=args.dry_run)
-            verb = "would delete" if args.dry_run else "deleted"
-            print(f"{verb} {len(gone)} file(s)")
+            gone = cleanup(store, args.days, dry_run=True)
+            print(f"would delete {len(gone)} file(s)")
             for p in gone:
                 print("  " + p)
     except StorageError as e:

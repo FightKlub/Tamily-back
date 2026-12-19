@@ -34,7 +34,18 @@ def commit_file(repo: Path, path: Path, message: str) -> str | None:
         return _git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
 
 
+def unpushed_config(repo: Path) -> bool:
+    """Is a commit that touches config/ still waiting (an earlier push failed)?"""
+    r = _git(repo, "rev-list", "--count", "@{u}..HEAD", "--", "config")
+    return r.returncode == 0 and r.stdout.strip() not in ("", "0")
+
+
 NOT_PUSHED = "Saved on the laptop; not sent to GitHub yet ({}). It goes with the next save."
+
+
+def push_pending(repo: Path, commit: str | None) -> tuple[bool, str | None]:
+    """Push a new commit, or one an earlier failed push left behind."""
+    return push(repo) if commit or unpushed_config(repo) else (False, None)
 
 
 def push(repo: Path) -> tuple[bool, str | None]:

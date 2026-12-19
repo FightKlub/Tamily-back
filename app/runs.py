@@ -44,13 +44,13 @@ def read_json(path: Path) -> dict | None:
         return None
 
 
-def pid_alive(pid: int) -> bool:
-    """Is this pid still our agent? (A reused pid of another program does not count.)"""
+def pid_alive(pid: int, run: str) -> bool:
+    """Is this pid still the agent of this run? (A reused pid, also of a later run, is not.)"""
     try:
         cmd = Path(f"/proc/{pid}/cmdline").read_bytes()
     except OSError:
         return False
-    return b"agent.run" in cmd
+    return b"agent.run" in cmd and run.encode() in cmd.split(b"\0")
 
 
 def retry_mode(original_mode: str, stage: str) -> str:
@@ -62,12 +62,12 @@ def retry_mode(original_mode: str, stage: str) -> str:
 class Runs:
     def __init__(self, repo: Path, runs_dir: Path, store: Path, output: Path | None,
                  config_dir: Path, push: bool = True, python: str = sys.executable,
-                 alive: Callable[[int], bool] = pid_alive,
+                 alive: Callable[[int, str], bool] = pid_alive,
                  command: Callable[[list[str]], list[str]] | None = None):  # fmt: skip
         self.repo, self.dir, self.store, self.output = repo, runs_dir, store, output
         self.config_dir, self.push, self.python, self.alive = config_dir, push, python, alive
         self.command = command  # tests: replace the agent command
-        self._lock = threading.Lock()
+        self.lock = threading.Lock()  # starting a run, Delete and the cleanup never overlap
 
     # ------------------------------------------------------------ state
     def active(self) -> str | None:
@@ -76,7 +76,8 @@ class Runs:
             return None
         for d in sorted(self.dir.iterdir(), reverse=True):
             info = read_json(d / "run.json")
-            if info and not (d / "result.json").exists() and self.alive(int(info["pid"])):
+            if info and "exit_code" not in info and not (d / "result.json").exists() \
+                    and self.alive(int(info["pid"]), d.name):  # fmt: skip
                 return d.name
         return None
 
@@ -101,7 +102,7 @@ class Runs:
         return self._start(info["date"], mode, None, {"run": run_key, "stage": stage})
 
     def _start(self, date: str, mode: str, simulate, retry_from: dict | None) -> dict:
-        with self._lock:
+        with self.lock:
             busy = self.active()
             if busy:
                 raise ApiError(BUSY.format(busy), 409)
@@ -141,6 +142,21 @@ class Runs:
             (work / "run.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
         self.commit_history()
 
+    def adopt(self, every: float = 5.0) -> threading.Thread | None:
+        """A run started by an earlier server: commit its history when it ends."""
+        key = self.active()
+        if key is None:
+            return None
+
+        def watch() -> None:
+            while self.active() == key:
+                time.sleep(every)
+            self.commit_history()
+
+        t = threading.Thread(target=watch, daemon=True)
+        t.start()
+        return t
+
     # ------------------------------------------------------------ history
     def commit_history(self) -> dict:
         """Commit + push config/history.json if a run changed it (idempotent: also at start)."""
@@ -149,5 +165,5 @@ class Runs:
             commit = git.commit_file(self.repo, path, "History: Shorts made in the app")
         except (RuntimeError, ValueError, OSError) as e:
             return {"commit": None, "pushed": False, "push_note": f"history not committed: {e}"}
-        pushed, note = git.push(self.repo) if (commit and self.push) else (False, None)
+        pushed, note = git.push_pending(self.repo, commit) if self.push else (False, None)
         return {"commit": commit, "pushed": pushed, "push_note": note}

@@ -13,6 +13,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from agent.events import explain, load_errors
+
 STALLED_AFTER_S = 180  # brief §9: no heartbeat for 3 min -> stalled
 END = {"done", "failed", "fallback", "stalled"}
 STALL_CAUSE = "The run stopped without finishing: the app or WSL was closed, the laptop slept, " \
@@ -78,7 +80,7 @@ def last_sign_of_life(work: Path, events: list[dict]) -> datetime | None:
     return max(times) if times else None
 
 
-def read_run(work: Path, alive: Callable[[int], bool],
+def read_run(work: Path, alive: Callable[[int, str], bool],
              now: datetime | None = None) -> dict | None:  # fmt: skip
     info = _json(work / "run.json")
     if info is None:
@@ -93,7 +95,7 @@ def read_run(work: Path, alive: Callable[[int], bool],
     else:
         ended = None
         life = last_sign_of_life(work, events) or started
-        gone = "exit_code" in info or not alive(int(info.get("pid", 0)))
+        gone = "exit_code" in info or not alive(int(info.get("pid", 0)), work.name)
         quiet = life is not None and (now - life).total_seconds() > STALLED_AFTER_S
         state = "stalled" if (gone or quiet) else "running"
         if state == "stalled":
@@ -107,10 +109,13 @@ def read_run(work: Path, alive: Callable[[int], bool],
                                "cause": STALL_CAUSE, "fix": STALL_FIX,
                                "log_tail": _tail(work / "agent.log")})  # fmt: skip
     if state == "failed" and not any(r["status"] == "failed" for r in stages):
+        # failed before the first stage (e.g. no Gemini key)
+        why = explain((result or {}).get("error") or "", load_errors())
         stages.append({"group": "plan", "stage": "load_job", "attempt": 1, "status": "failed",
                        "started": info.get("started"), "ended": None, "duration_s": None,
-                       "error": (result or {}).get("error"), "note": None, "cause": None,
-                       "fix": None, "log_tail": _tail(work / "agent.log")})  # fmt: skip
+                       "error": (result or {}).get("error"), "note": None,
+                       "cause": why.get("cause"), "fix": why.get("fix"),
+                       "log_tail": _tail(work / "agent.log")})  # fmt: skip
     return {
         "run": info.get("run", work.name),
         "date": info.get("date"),
@@ -127,7 +132,7 @@ def read_run(work: Path, alive: Callable[[int], bool],
     }
 
 
-def list_runs(runs_dir: Path, alive: Callable[[int], bool], limit: int = 20) -> list[dict]:
+def list_runs(runs_dir: Path, alive: Callable[[int, str], bool], limit: int = 20) -> list[dict]:
     if not runs_dir.is_dir():
         return []
     dirs = sorted((d for d in runs_dir.iterdir() if (d / "run.json").is_file()),

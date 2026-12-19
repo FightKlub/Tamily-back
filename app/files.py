@@ -8,9 +8,9 @@ there yet), so its prompt + seed is never made again (hard rule 8).
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,9 +18,11 @@ from pathlib import Path
 from agent.publish import CHECK_NOTE
 from app.config_edit import all_entries, is_date
 from app.server import ApiError
+from tools import history_file
 from tools.storage import (
     CLEANUP_DAYS,
     LocalStorage,
+    StorageError,
     cleanup,
     delete_entry,
     entry_prefix,
@@ -48,26 +50,32 @@ def output_file(output: Path, date: object, name: str) -> Path:
 def record_tracks(store: LocalStorage, config_dir: Path, dates: list[str]) -> int:
     """Write every track these dates hold or held to history.json as `discarded`, unless the
     track is already listed. Returns how many rows were added."""
-    path = config_dir / "history.json"
-    history = json.loads(path.read_text("utf-8")) if path.is_file() else []
-    listed = {h.get("music_track") for h in history if h.get("music_track")}
     quotes = {str(e.get("date")): e.get("quote") or "" for e in all_entries(config_dir)}
-    added = 0
+    held = []
     for date in dates:
         saved = get_json(store, f"{entry_prefix(date)}/assets.json", default={}) or {}
         tracks = [*saved.get("retired", []), *([saved["track"]] if saved.get("track") else [])]
         for t in tracks:
-            if t["id"] in listed:
-                continue
             colour = str(t.get("colour_hex") or saved.get("colour_hex") or "").upper()
-            history.append({"date": date, "quote": quotes.get(date, ""), "background": colour,
-                            "music": t["prompt"], "music_seed": int(t["seed"]),
-                            "music_track": t["id"], "layout": "",
-                            "status": "discarded"})  # fmt: skip
-            listed.add(t["id"])
-            added += 1
-    if added:
-        path.write_bytes((json.dumps(history, ensure_ascii=False, indent=2) + "\n").encode())
+            held.append({"date": date, "quote": quotes.get(date, ""), "background": colour,
+                         "music": t["prompt"], "music_seed": int(t["seed"]),
+                         "music_track": t["id"], "layout": "", "status": "discarded"})  # fmt: skip
+    added = 0
+
+    def add(history: list[dict]) -> list[dict]:
+        nonlocal added
+        listed = {h.get("music_track") for h in history if h.get("music_track")}
+        past = {h["date"]: h["quote"] for h in history if h.get("quote")}
+        new = []
+        for row in held:
+            if row["music_track"] not in listed:
+                listed.add(row["music_track"])
+                # the entry may be gone from content/: use the quote of an older row of that day
+                new.append({**row, "quote": row["quote"] or past.get(row["date"], "")})
+        added = len(new)
+        return history + new
+
+    history_file.update(config_dir, add)
     return added
 
 
@@ -93,9 +101,16 @@ def clean_old(store: LocalStorage, config_dir: Path, days: int = CLEANUP_DAYS,
               now: datetime | None = None) -> list[str]:  # fmt: skip
     """The 7-day cleanup of work files (Videos\\Tamily is never touched)."""
     doomed = cleanup(store, days, now or datetime.now(UTC), dry_run=True)
-    dates = sorted({p.split("/")[1] for p in doomed})
-    record_tracks(store, config_dir, dates)
-    return cleanup(store, days, now or datetime.now(UTC))
+    gone = []
+    for date in sorted({p.split("/")[1] for p in doomed}):
+        try:
+            record_tracks(store, config_dir, [date])
+        except (ValueError, KeyError, TypeError, AttributeError, StorageError) as e:
+            print(f"Kept the old work files of {date}: cannot read its assets.json ({e})",
+                  file=sys.stderr, flush=True)  # fmt: skip
+            continue  # its track is not recorded, so its files stay
+        gone += delete_entry(store, date)
+    return gone
 
 
 def windows_path(p: Path) -> str:

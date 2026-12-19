@@ -11,13 +11,19 @@
       "music",
       "layout"
     ],
+    "if": {
+      "required": ["status"],
+      "properties": { "status": { "const": "discarded" } }
+    },
+    "else": {
+      "properties": { "quote": { "minLength": 1 } }
+    },
     "properties": {
       "date": {
         "type": "string"
       },
       "quote": {
-        "type": "string",
-        "minLength": 1
+        "type": "string"
       },
       "background": {
         "type": "string"

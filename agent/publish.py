@@ -16,6 +16,7 @@ from pathlib import Path
 
 from agent.llm import LLM, ask
 from agent.state import AgentSettings, Plan
+from tools import history_file
 from tools.ocr import similarity
 from tools.storage import Storage, entry_prefix, put_file
 from tools.validate_config import DEFAULT_CONFIG, quote_key
@@ -165,8 +166,10 @@ def history_rows(plan: Plan, track: dict, retired: list[dict], flagged: bool) ->
 def append_history(rows: list[dict], config_dir: Path = DEFAULT_CONFIG) -> list[dict]:
     """Add rows to history.json. A re-made Short of the same date replaces its old published
     row (its track, if different, stays recorded as discarded); a track is listed once."""
-    p = config_dir / "history.json"
-    history = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else []
+    return history_file.update(config_dir, lambda history: _merged(history, rows))
+
+
+def _merged(history: list[dict], rows: list[dict]) -> list[dict]:
     new = rows[0]
     kept = []
     for h in history:
@@ -181,7 +184,6 @@ def append_history(rows: list[dict], config_dir: Path = DEFAULT_CONFIG) -> list[
             continue
         kept.append(r)
         listed.add(r["music_track"])
-    p.write_text(json.dumps(kept, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return kept
 
 

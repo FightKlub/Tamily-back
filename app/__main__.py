@@ -8,9 +8,10 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import threading
 from pathlib import Path
 
-from app.api import AppSettings, build_routes, startup
+from app.api import AppSettings, build_routes, make_runs, startup
 from app.server import serve
 from tools.validate_config import ROOT
 
@@ -29,16 +30,26 @@ def main(argv: list[str] | None = None) -> int:
     key_dir = load_agent_settings(settings.config_dir).key_dir
     if key_dir and not os.environ.get("TAMILY_KEY_DIR"):
         os.environ["TAMILY_KEY_DIR"] = key_dir  # Gemini key folder (docs/secrets.md); runs inherit
-    done = startup(settings)
-    if done["cleaned"]:
-        print(f"Cleaned {len(done['cleaned'])} work file(s) older than 7 days.", flush=True)
-    if done["history"].get("push_note"):
-        print(done["history"]["push_note"], flush=True)
     site = a.site if (a.site / "index.html").is_file() else None
     if site is None:
         print(f"No built app at {a.site} (npm run build in Tamily-Front): API only.",
               file=sys.stderr)  # fmt: skip
-    srv = serve(build_routes(settings), site, a.port)
+    runs = make_runs(settings)
+    try:
+        srv = serve(build_routes(settings, runs), site, a.port)
+    except OSError as e:
+        print(f"Cannot start on port {a.port} ({e.strerror}): is Tamily already running? "
+              f"Open http://localhost:{a.port}", file=sys.stderr)  # fmt: skip
+        return 1
+
+    def tidy() -> None:  # beside the server: a slow push never delays the first page
+        done = startup(settings, runs)
+        if done["cleaned"]:
+            print(f"Cleaned {len(done['cleaned'])} work file(s) older than 7 days.", flush=True)
+        if done["history"].get("push_note"):
+            print(done["history"]["push_note"], flush=True)
+
+    threading.Thread(target=tidy, daemon=True).start()  # only after the port is ours
     print(f"Tamily is running: open http://localhost:{a.port}  (Ctrl+C stops it)", flush=True)
     try:
         srv.serve_forever()

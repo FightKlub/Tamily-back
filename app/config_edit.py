@@ -237,7 +237,7 @@ def _check_whole_config(config_dir: Path, rel: str, text: str) -> None:
     """Validate the config as it WOULD be, on a copy; the real file is untouched on failure."""
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "config"
-        shutil.copytree(config_dir, copy)
+        shutil.copytree(config_dir, copy, ignore=shutil.ignore_patterns("*.tmp"))
         (copy / rel).parent.mkdir(parents=True, exist_ok=True)
         (copy / rel).write_bytes(text.encode("utf-8"))
         problems = validate(copy)
@@ -252,7 +252,7 @@ def _write_commit(config_dir: Path, rel: str, text: str, message: str, repo: Pat
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(text.encode("utf-8"))  # exact bytes, LF, no newline translation
     commit = git.commit_file(repo, path, message)
-    pushed, push_note = git.push(repo) if (push and commit) else (False, None)
+    pushed, push_note = git.push_pending(repo, commit) if push else (False, None)
     return {"sha": version(path), "commit": commit, "pushed": pushed, "push_note": push_note}
 
 
@@ -274,6 +274,19 @@ def save_entry(config_dir: Path, raw: object, sha: str | None, repo: Path, push:
     return out
 
 
+def _author_unlocked(config_dir: Path, author_id: str, name_ta: object) -> None:
+    """The Tamil name is locked like the quote (decisions.md 2026-12-11) once an approved entry
+    shows it."""
+    row = next((a for a in _read(config_dir / "authors.yaml", []) if a["id"] == author_id), {})
+    if not row.get("name_ta") or row["name_ta"] == name_ta:
+        return
+    used = sorted(str(e["date"]) for e in all_entries(config_dir)
+                  if e.get("author_id") == author_id and e.get("approved"))  # fmt: skip
+    if used:
+        raise ApiError("This author's Tamil name is used by approved entries, so it is locked. "
+                       f"Unlock them first: {', '.join(used)}.", 409)  # fmt: skip
+
+
 def save_author(config_dir: Path, author_id: object, name_ta: object, sha: str | None,
                 repo: Path, push: bool) -> dict:  # fmt: skip
     if not isinstance(author_id, str):
@@ -282,6 +295,7 @@ def save_author(config_dir: Path, author_id: object, name_ta: object, sha: str |
     with git.LOCK:
         if version(p) != sha:
             raise ApiError("The author list was changed since you opened it: reload.", 409)
+        _author_unlocked(config_dir, author_id, name_ta)
         text = put_author_name(p.read_text("utf-8"), author_id, name_ta)  # type: ignore[arg-type]
         return _write_commit(config_dir, "authors.yaml", text,
                              f"Authors: Tamil name of {author_id} saved from the app", repo,

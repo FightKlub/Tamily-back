@@ -178,6 +178,33 @@ def test_author_name_saved_exactly(repo):
     assert len(old) == len(new) and sum(a != b for a, b in zip(old, new, strict=True)) == 1
 
 
+def test_author_name_is_locked_once_approved(repo):
+    path = cfg(repo) / "authors.yaml"
+
+    def put(name):
+        return ce.save_author(cfg(repo), E15["author_id"], name, ce.version(path), repo, False)
+
+    put(WORDS[0])
+    put(WORDS[1])  # no approved entry yet: free to correct
+    save(repo, new_entry(meaning=WORDS[0], translation_en="t", approved=True))
+    before = path.read_bytes()
+    with pytest.raises(ApiError, match="2026-12-16"):
+        put(WORDS[0])
+    assert path.read_bytes() == before
+    put(WORDS[1])  # the same name again: nothing to refuse
+    save(repo, new_entry(meaning=WORDS[0], translation_en="t", approved=False))
+    put(WORDS[0])
+
+
+def test_commit_left_by_a_failed_push_goes_with_the_next_save(repo, tmp_path):
+    git(repo, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
+    assert save(repo, new_entry(), push=True)["pushed"] is False
+    git(repo, "remote", "set-url", "origin", str(tmp_path / "remote.git"))
+    out = save(repo, new_entry(), push=True)  # unchanged: no new commit, still pushed
+    assert out["commit"] is None and out["pushed"] is True
+    assert git(repo, "rev-list", "--count", "@{u}..HEAD").strip() == "0"
+
+
 def test_styles_saved_only_when_valid(repo):
     path = cfg(repo) / "styles.yaml"
     text = path.read_text("utf-8")

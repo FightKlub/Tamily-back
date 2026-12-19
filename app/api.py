@@ -25,7 +25,7 @@ class AppSettings:
     runs: Path = field(default_factory=lambda: ROOT / "runs")
     push: bool = True  # tests: commit only
     llm: Callable[[], LLM] | None = None  # tests: a fake Gemini; None = the real one
-    alive: Callable[[int], bool] = pid_alive  # tests: fake process check
+    alive: Callable[[int, str], bool] = pid_alive  # tests: fake process check
     command: Callable[[list[str]], list[str]] | None = None  # tests: a fake agent
     opener: Callable[[str], None] | None = None  # tests: instead of Windows Explorer
 
@@ -64,7 +64,7 @@ def _gemini(s: AppSettings) -> Callable[[], LLM]:
     return make
 
 
-def build_routes(s: AppSettings) -> Routes:
+def build_routes(s: AppSettings, runs: Runs | None = None) -> Routes:
     r = Routes()
     r.add_get("/api/health", lambda q, b: {"ok": True})
 
@@ -82,7 +82,7 @@ def build_routes(s: AppSettings) -> Routes:
                                                 s.llm or _gemini(s)))  # fmt: skip
 
     # runs + progress
-    runs = make_runs(s)
+    runs = runs or make_runs(s)
     r.add_post("/api/create", lambda q, b: runs.create(b.get("date"), b.get("mode", "create"),
                                                        b.get("simulate")))  # fmt: skip
     r.add_post("/api/retry", lambda q, b: runs.retry(b.get("run"), b.get("stage")))
@@ -101,11 +101,15 @@ def build_routes(s: AppSettings) -> Routes:
         return files.output_file(out, date, name)
 
     def delete(q: dict, b: dict) -> dict:
-        busy = runs.active()
-        busy_date = progress.read_run(s.runs / busy, s.alive)["date"] if busy else None
-        out = files.delete_day(store, output_dir(s), s.config_dir, b.get("date"), busy_date)
-        out["history"] = runs.commit_history()
-        return out
+        try:
+            with runs.lock:  # no run starts between the check and the delete
+                busy = runs.active()
+                busy_date = progress.read_run(s.runs / busy, s.alive)["date"] if busy else None
+                out = files.delete_day(store, output_dir(s), s.config_dir, b.get("date"),
+                                       busy_date)  # fmt: skip
+        finally:  # also when the video was open: the tracks are already recorded
+            history = runs.commit_history()
+        return {**out, "history": history}
 
     r.add_get_prefix("/api/files/", get_file)
     r.add_post("/api/delete", delete)
@@ -114,8 +118,13 @@ def build_routes(s: AppSettings) -> Routes:
     return r
 
 
-def startup(s: AppSettings) -> dict:
-    """Once when the server starts: 7-day cleanup (tracks recorded first), then commit + push
-    history.json if a run or the cleanup changed it."""
-    gone = files.clean_old(LocalStorage(s.store), s.config_dir)
-    return {"cleaned": gone, "history": make_runs(s).commit_history()}
+def startup(s: AppSettings, runs: Runs | None = None) -> dict:
+    """Once when the server starts (after it has its port): 7-day cleanup (tracks recorded
+    first; skipped while a run is still going), then commit + push history.json if it changed."""
+    runs = runs or make_runs(s)
+    with runs.lock:
+        busy = runs.active()
+        gone = [] if busy else files.clean_old(LocalStorage(s.store), s.config_dir)
+    if busy:
+        runs.adopt()
+    return {"cleaned": gone, "history": runs.commit_history()}

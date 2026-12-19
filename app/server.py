@@ -85,6 +85,10 @@ def make_handler(routes: Routes, site: Path | None, port: int,
         def log_message(self, fmt, *args):  # quiet: the app shows what matters
             log(fmt % args)
 
+        def end_headers(self) -> None:
+            self.send_header("X-Frame-Options", "DENY")  # no other site can frame the app
+            super().end_headers()
+
         # ------------------------------------------------------------ answers
         def _json(self, status: int, value: object) -> None:
             data = json.dumps(value, ensure_ascii=False).encode("utf-8")

@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -17,8 +18,9 @@ from app import files
 from app.api import AppSettings, build_routes, startup
 from app.config_edit import all_entries
 from app.server import ApiError, serve
+from tools import history_file
 from tools.storage import LocalStorage, put_json
-from tools.validate_config import DEFAULT_CONFIG
+from tools.validate_config import DEFAULT_CONFIG, ROOT, validate
 
 ENTRY = next(e for e in all_entries(DEFAULT_CONFIG) if str(e["date"]) != "2099-01-01")
 DAY = str(ENTRY["date"])
@@ -152,6 +154,49 @@ def test_open_folder(env, monkeypatch):
         files.open_folder(None, DAY, opened.append)
 
 
+def test_day_without_an_entry_keeps_the_history_valid(env):
+    cfg, store, out = env
+    fill_day(store, "2098-01-01", [track(1)])
+    files.delete_day(store, out, cfg, "2098-01-01", None)
+    assert history(cfg)[-1]["music_track"] == "t1" and history(cfg)[-1]["quote"] == ""
+    assert validate(cfg) == []
+
+
+def test_unreadable_old_day_is_kept_and_the_rest_cleaned(env):
+    cfg, store, _ = env
+    fill_day(store, DAY, [track(1)])
+    fill_day(store, OTHER, [track(2)])
+    store.put(f"entries/{DAY}/assets.json", b"{broken")
+    age(store, DAY, 9)
+    age(store, OTHER, 9)
+    files.clean_old(store, cfg)
+    assert len(store.list(f"entries/{DAY}")) == 3 and not store.list(f"entries/{OTHER}")
+
+
+def add_rows(cfg: str, who: str, n: int) -> None:
+    for i in range(n):
+        row = {"date": DAY, "quote": "q", "background": "", "music": "m", "layout": "",
+               "music_track": f"{who}-{i}", "status": "discarded"}  # fmt: skip
+        history_file.update(Path(cfg), lambda h, row=row: [*h, row])
+
+
+def test_parallel_history_writers_lose_nothing(env):
+    """Agent process + server threads: every row survives (hard rule 8)."""
+    cfg, _, _ = env
+    before = len(history(cfg))
+    code = f"from tests.test_files import add_rows; add_rows({str(cfg)!r}, 'agent', 40)"
+    agent = []
+    if os.name == "posix":  # the lock between processes is flock
+        agent = [subprocess.Popen([sys.executable, "-c", code], cwd=ROOT)]
+    threads = [threading.Thread(target=add_rows, args=(str(cfg), f"t{k}", 40)) for k in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert all(p.wait(60) == 0 for p in agent)
+    assert len(history(cfg)) == before + 40 * (2 + len(agent))
+
+
 # ---------------------------------------------------------------- through the server
 
 
@@ -172,7 +217,7 @@ def server(env, tmp_path, monkeypatch):
     monkeypatch.setattr(files, "windows_path", lambda p: str(p))
     opened: list[str] = []
     s = AppSettings(repo=repo, config_dir=cfg, store=store.root, output=out,
-                    runs=tmp_path / "runs", push=False, alive=lambda p: False,
+                    runs=tmp_path / "runs", push=False, alive=lambda p, run: False,
                     opener=opened.append)  # fmt: skip
     srv = serve(build_routes(s), None, port=0, log=lambda m: None)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -228,6 +273,35 @@ def test_startup_cleans_and_commits(server, env):
     assert len(done["cleaned"]) == 3 and done["history"]["commit"]
     assert startup(s) == {"cleaned": [], "history": {"commit": None, "pushed": False,
                                                      "push_note": None}}  # fmt: skip
+
+
+def test_cleanup_waits_while_a_run_is_going(server, env):
+    _, s, _ = server
+    _, store, _ = env
+    fill_day(store, OTHER, [track(9)])
+    age(store, OTHER, 10)
+    run = s.runs / "r1"
+    run.mkdir(parents=True)
+    (run / "run.json").write_text(json.dumps({"date": OTHER, "pid": 1}), "utf-8")
+    s.alive = lambda p, run: True
+    assert startup(s)["cleaned"] == [] and len(store.list(f"entries/{OTHER}")) == 3
+
+
+def test_open_video_still_commits_the_recorded_tracks(server, env, monkeypatch):
+    port, _, _ = server
+    cfg, store, out = env
+    fill_day(store, DAY, [track(5)])
+    make_output(out, DAY)
+
+    def locked(p):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(files.shutil, "rmtree", locked)
+    st, _, body = call(port, "POST", "/api/delete", {"date": DAY})
+    assert st == 409 and b"open in another program" in body
+    assert history(cfg)[-1]["music_track"] == "t5"
+    assert subprocess.run(["git", "-C", str(cfg.parent), "status", "--porcelain"],
+                          capture_output=True, text=True).stdout == ""  # fmt: skip
 
 
 def test_output_dir_from_agent_yaml(env):

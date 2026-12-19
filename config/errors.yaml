@@ -24,3 +24,7 @@
 - match: "font"
   cause: "A Tamil or English font file is missing or cannot be read."
   fix: "Check assets/fonts/ and the font paths in styles.yaml."
+
+- match: "no Gemini key"
+  cause: "The Gemini key is not saved on this laptop."
+  fix: "Save it with the PowerShell command in docs/secrets.md, then press Generate again."
