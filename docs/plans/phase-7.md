@@ -1,4 +1,4 @@
-# Phase 7 — App screens (plan)
+# Phase 7 — App screens (plan, approved by the owner 2026-12-19)
 
 **Goal:** the owner double-clicks one shortcut and does everything in the browser: write and approve
 entries, Generate, watch progress, retry, preview, copy the upload text, re-make, delete.

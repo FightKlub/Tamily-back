@@ -240,3 +240,8 @@ here with a date. Never decide silently.
   of Progress; they use a copy of the config, so quotes and `history.json` are not touched.
   (3) **Start:** a Desktop shortcut; the server runs in a minimised window, the browser opens by
   itself, closing the window stops the app.
+- 2026-12-19 — **Why the upload text always fell back** (found in Phase 7): mostly our own check, not
+  Gemini. It cut Tamil words at vowel signs, so single letters counted as "repeats". Words are now
+  compared whole; the rules (2 Tamil words in a row, any word of the author's name) are unchanged.
+  Real Gemini, 5 answers each: 0 of 5 fully accepted before, 3 of 5 after; the good parts of the
+  others are kept. Test runs also used the quote's first word as the author's name; fixed.

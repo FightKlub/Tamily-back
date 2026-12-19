@@ -162,6 +162,14 @@ def test_day_without_an_entry_keeps_the_history_valid(env):
     assert validate(cfg) == []
 
 
+def test_deleting_a_test_run_leaves_the_real_history(env):
+    cfg, store, out = env
+    before = (cfg / "history.json").read_bytes()
+    fill_day(store, "2099-01-01", [track(1), track(2)])
+    files.delete_day(store, out, cfg, "2099-01-01", None)
+    assert (cfg / "history.json").read_bytes() == before and not store.list("entries/2099-01-01")
+
+
 def test_unreadable_old_day_is_kept_and_the_rest_cleaned(env):
     cfg, store, _ = env
     fill_day(store, DAY, [track(1)])

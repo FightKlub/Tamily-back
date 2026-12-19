@@ -188,6 +188,7 @@ def emit(stage, status):
         t = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
         f.write(json.dumps({"run": "r", "group": "plan", "stage": stage, "status": status,
                             "at": t, "started": t, "ended": t}) + "\\n")
+json.dump(args, open(os.path.join(work, "args.json"), "w"))
 emit("load_job", "running")
 time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
 if os.environ.get("FAKE_HISTORY"):
@@ -315,3 +316,16 @@ def test_restarted_server_commits_the_history_of_a_running_run(runs, monkeypatch
     t = new.adopt(every=0.1)
     t.join(20)
     assert "History" in git(runs.repo, "log", "-1", "--format=%s")
+
+
+@linux
+def test_test_run_uses_a_copy_and_leaves_config_and_history_alone(runs):
+    before = {f: f.read_bytes() for f in runs.config_dir.rglob("*") if f.is_file()}
+    key = runs.create("2099-01-01")["run"]
+    assert wait_done(runs, key)["state"] == "done"
+    copy = runs.dir / key / "config"
+    assert (copy / "content" / "2099-01.yaml").is_file()
+    cmd = (runs.dir / key / "args.json").read_text("utf-8")
+    assert str(copy) in cmd
+    assert {f: f.read_bytes() for f in runs.config_dir.rglob("*") if f.is_file()} == before
+    assert git(runs.repo, "rev-list", "--count", "HEAD").strip() == "1"

@@ -112,3 +112,12 @@ def test_file_with_range(server):
     assert st == 206 and b == bytes(range(252, 256))
     assert req(server, "GET", "/api/files/a", headers={"Range": "bytes=5000-"})[0] == 416
     assert req(server, "GET", "/api/files/b")[0] == 404
+
+
+def test_cache_and_safety_headers(server, site):
+    (site / "_next" / "static").mkdir(parents=True)
+    (site / "_next" / "static" / "a.js").write_text("1", "utf-8")
+    h = req(server, "GET", "/_next/static/a.js")[1]
+    assert "immutable" in h["Cache-Control"] and h["X-Content-Type-Options"] == "nosniff"
+    for path in ("/", "/clip.mp4", "/api/health"):
+        assert req(server, "GET", path)[1]["Cache-Control"] == "no-store"

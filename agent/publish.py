@@ -2,19 +2,19 @@
 
 upload.txt: Gemini writes ONLY the title halves, one Tamil + one English line and extra
 hashtags. CODE inserts the quote, author_ta, translation and meaning byte-for-byte (hard rule 2).
-Gemini failing twice -> the fixed template (owner 2026-12-14), status "fallback".
+A part Gemini gets wrong twice is replaced (owner 2026-12-19); no answer at all -> the fixed
+template (owner 2026-12-14). Both show as status "fallback".
 Publish: short.mp4 + upload.txt to the store's entries/<date>/ and to the owner's output folder
 (<output_dir>/<date>/, owner 2026-12-18), and history.json rows.
 """
 
 from __future__ import annotations
 
-import json
 import re
 import shutil
 from pathlib import Path
 
-from agent.llm import LLM, ask
+from agent.llm import LLM, LLMError
 from agent.state import AgentSettings, Plan
 from tools import history_file
 from tools.ocr import similarity
@@ -49,9 +49,14 @@ def upload_prompt(plan: Plan, author_en: str) -> str:
         f"Tamil meaning: {plan.meaning}",
         "Return: title_ta (a short Tamil title) and title_en (a short English title) - together",
         f"under {TITLE_MAX - 3} characters; line_ta and line_en (one sentence each about the",
-        "quote's message); hashtags (3 to 5, each starting with #, no spaces). Do not repeat",
-        "the quote, translation or meaning; do not mention any channel name. JSON only.",
-        "The title must NOT contain the quote's words: describe its message instead.",
+        "idea); hashtags (3 to 5, each starting with #, no spaces). JSON only.",
+        "The quote, author, translation and meaning are ALREADY printed next to your text, so:",
+        "- Never write the author's name, in Tamil or English, in any field; not who said it.",
+        "- Never reuse two words in a row from the quote or the Tamil meaning, and no phrase from",
+        "  the translation. Say the idea in different, everyday words.",
+        "- Do not mention any channel name.",
+        "Good title_ta: two to four new words naming the feeling or idea. Check each field against",
+        "these rules before you answer.",
     ])  # fmt: skip
 
 
@@ -60,7 +65,8 @@ def title_of(answer: dict) -> str:
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"\w+", quote_key(text).lower())
+    # \w leaves out the Tamil vowel signs and pulli, so it would cut words into single letters
+    return re.findall(r"[\w\u0b80-\u0bff]+", quote_key(text).lower())
 
 
 def _grams(words: list[str], n: int) -> set[str]:
@@ -88,19 +94,38 @@ def repeats_locked_text(answer: dict, plan: Plan) -> list[str]:
     return out
 
 
-def check_upload(answer: dict, plan: Plan | None = None) -> list[str]:
-    problems = repeats_locked_text(answer, plan) if plan else []
-    if any(not str(answer.get(k, "")).strip() for k in ("title_ta", "title_en")):
-        problems.append("upload text: empty title")
+PARTS = ("title", "line_ta", "line_en", "hashtags")
+
+
+def part_problems(answer: dict, plan: Plan | None = None) -> dict[str, list[str]]:
+    """The problems of each part (title = title_ta + title_en together); empty list = usable."""
+    out: dict[str, list[str]] = {k: [] for k in PARTS}
+    for p in repeats_locked_text(answer, plan) if plan else []:
+        field = p.removeprefix("upload text: ").split(" ")[0]
+        out["title" if field.startswith("title") else field].append(p)
+    texts = {k: str(answer.get(k) or "").strip() for k in ("title_ta", "title_en", "line_ta",
+                                                           "line_en")}  # fmt: skip
+    if not texts["title_ta"] or not texts["title_en"]:
+        out["title"].append("upload text: empty title")
     elif len(title_of(answer)) > TITLE_MAX:
-        problems.append(f"upload text: title longer than {TITLE_MAX} characters")
+        out["title"].append(f"upload text: title longer than {TITLE_MAX} characters")
     tags = answer.get("hashtags") or []
     if not isinstance(tags, list) or not all(isinstance(t, str) and HASHTAG.fullmatch(t.strip())
                                              for t in tags):  # fmt: skip
-        problems.append("upload text: hashtags must look like #word")
-    if "tamily" in json.dumps(answer, ensure_ascii=False).lower():
-        problems.append("upload text: mentions the channel name")
-    return problems
+        out["hashtags"].append("upload text: hashtags must look like #word")
+    elif "tamily" in " ".join(tags).lower():
+        out["hashtags"].append("upload text: hashtags mention the channel name")
+    for field, text in texts.items():
+        part = "title" if field.startswith("title") else field
+        if "tamily" in text.lower():
+            out[part].append(f"upload text: {field} mentions the channel name")
+        if len(text.splitlines()) > 1:
+            out[part].append(f"upload text: {field} has a line break")
+    return out
+
+
+def check_upload(answer: dict, plan: Plan | None = None) -> list[str]:
+    return [p for ps in part_problems(answer, plan).values() for p in ps]
 
 
 def _hashtags(settings: AgentSettings, extra: list[str]) -> str:
@@ -130,21 +155,38 @@ def fallback_title(plan: Plan, author_en: str) -> str:
 
 def upload_text(plan: Plan, author_en: str, llm: LLM, settings: AgentSettings,
                 simulate: str | None = None) -> tuple[str, bool, list[str]]:  # fmt: skip
-    """Returns (upload.txt text, used_fallback, problems)."""
+    """Returns (upload.txt text, used_fallback, problems). Each part that passes the checks is
+    kept, from whichever try (owner 2026-12-19); a part that never passes is replaced: the title
+    by the template title, a line or the extra hashtags by nothing."""
+    good: dict[str, object] = {}
+    problems: list[str] = []
     if simulate == "llm_down":
-        answer, problems = None, ["simulated Gemini outage"]
+        problems = ["simulated Gemini outage"]
     elif simulate == "llm_429":  # a KNOWN error (errors.yaml "429"): Phase 6 cause + fix test
-        answer, problems = None, ["Gemini HTTP 429 RESOURCE_EXHAUSTED (simulated)"]
+        problems = ["Gemini HTTP 429 RESOURCE_EXHAUSTED (simulated)"]
     else:
-        answer, problems = ask(llm, upload_prompt(plan, author_en), UPLOAD_SCHEMA, "upload_text",
-                               settings.llm_attempts,
-                               lambda a: check_upload(a, plan))  # fmt: skip
-    if answer is None:
-        return compose(plan, fallback_title(plan, author_en), [],
-                       _hashtags(settings, [])), True, problems  # fmt: skip
-    lines = [answer["line_ta"].strip(), answer["line_en"].strip()]
-    text = compose(plan, title_of(answer), lines, _hashtags(settings, answer["hashtags"]))
-    return text, False, problems
+        for _ in range(settings.llm_attempts):
+            try:
+                answer = llm.json(upload_prompt(plan, author_en), UPLOAD_SCHEMA, "upload_text")
+            except LLMError as e:
+                problems.append(e.detail)
+                continue
+            for part, bad in part_problems(answer, plan).items():
+                problems += bad
+                if part not in good and not bad:
+                    good[part] = title_of(answer) if part == "title" else \
+                        answer.get(part) or ("" if part != "hashtags" else [])  # fmt: skip
+            if len(good) == len(PARTS):
+                break
+    missing = [p for p in PARTS if p not in good]
+    if good and missing:
+        why = {"title": "title from the template", "line_ta": "no Tamil line",
+               "line_en": "no English line", "hashtags": "only the standard hashtags"}
+        problems.insert(0, "Gemini's text used in part: " + ", ".join(why[p] for p in missing))
+    lines = [str(good.get(k, "")).strip() for k in ("line_ta", "line_en")]
+    text = compose(plan, str(good.get("title") or fallback_title(plan, author_en)), lines,
+                   _hashtags(settings, good.get("hashtags", [])))  # fmt: skip
+    return text, bool(missing), problems
 
 
 # ---------------------------------------------------------------- publish

@@ -51,6 +51,10 @@ def run_detail(s: AppSettings, key: str) -> dict:
     r = progress.read_run(s.runs / key, s.alive)
     if r is None:
         raise ApiError("run not found", 404)
+    own = s.runs / key / "config"  # a test run's copy
+    entries = ce.all_entries(own if own.is_dir() else s.config_dir)
+    r["quote"] = next((e.get("quote") or "" for e in entries
+                       if str(e.get("date")) == r["date"]), "")  # fmt: skip
     return r
 
 

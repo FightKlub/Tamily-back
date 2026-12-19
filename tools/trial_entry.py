@@ -59,7 +59,8 @@ def build(out: Path, config_dir: Path = DEFAULT_CONFIG, source_date: str | None 
     authors = load_yaml_text(authors_p.read_text(encoding="utf-8"))
     a = next(x for x in authors if x["id"] == entry["author_id"])
     if not a.get("name_ta"):
-        a["name_ta"] = src["quote"].split(" ")[0]
+        # bytes of the quote's first word, twice: not a real word, so Gemini never "repeats" it
+        a["name_ta"] = src["quote"].split(" ")[0] * 2
         _dump(authors_p, authors)
 
     hist_p = out / "history.json"

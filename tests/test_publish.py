@@ -134,10 +134,45 @@ def test_gemini_retyping_the_quote_is_rejected(plan):
         p, entry.author_en, FakeLLM({"upload_text": [copy, GOOD]}), load_agent_settings()
     )
     assert not fell_back and text.split("\n")[1] == "T | Kinship"
-    _, fell_back, _ = pub.upload_text(
+    text, fell_back, _ = pub.upload_text(
         p, entry.author_en, FakeLLM({"upload_text": [copy, copy]}), load_agent_settings()
     )
-    assert fell_back
+    assert fell_back and text.split("\n")[1] == pub.fallback_title(p, entry.author_en)
+
+
+BAD = {"title_ta": lambda e: "x " + e.author_ta, "line_ta": lambda e: "x " + e.author_ta,
+       "line_en": lambda e: "Follow Tamily", "hashtags": lambda e: ["no hash"]}  # fmt: skip
+
+
+@pytest.mark.parametrize("field", list(BAD))
+def test_one_bad_part_is_replaced_and_the_rest_kept(plan, field):
+    p, e = plan
+    bad = {**GOOD, field: BAD[field](e)}
+    text, fell_back, problems = pub.upload_text(p, e.author_en,
+                                                FakeLLM({"upload_text": [bad, bad]}),
+                                                load_agent_settings())  # fmt: skip
+    lines = text.split("\n")
+    assert fell_back and "used in part" in problems[0]
+    assert (lines[1] == "T | Kinship") == (field != "title_ta")
+    assert ("L" in lines) == (field != "line_ta")
+    assert ("About kinship." in lines) == (field != "line_en")
+    assert ("#Wisdom" in text) == (field != "hashtags") and "#Tamil" in text
+    assert "x " + e.author_ta not in text and "Follow" not in text and "no hash" not in text
+    for value in (e.quote, e.translation, e.meaning, "\u2014 " + e.author_ta):
+        assert value in lines
+
+
+def test_good_parts_of_two_tries_are_combined(plan):
+    p, e = plan
+    first = {**GOOD, "line_ta": "x " + e.author_ta}
+    second = {**GOOD, "title_en": "y" * 120, "line_ta": "second"}
+    text, fell_back, _ = pub.upload_text(p, e.author_en, FakeLLM({"upload_text": [first, second]}),
+                                         load_agent_settings())  # fmt: skip
+    assert not fell_back and "T | Kinship" in text and "second" in text.split("\n")
+
+
+def test_line_break_in_a_part_is_rejected():
+    assert pub.part_problems({**GOOD, "line_en": "a\nHASHTAGS\nb"})["line_en"]
 
 
 @pytest.mark.parametrize("field,make", [
@@ -148,6 +183,18 @@ def test_gemini_retyping_the_quote_is_rejected(plan):
 def test_partial_retypes_are_rejected(plan, field, make):
     p, entry = plan
     assert any(f"{field} repeats" in x for x in pub.check_upload({**GOOD, field: make(entry)}, p))
+
+
+def test_tamil_words_are_compared_whole(plan):
+    """2026-12-19: words were cut at vowel signs, so nearly every Tamil line was rejected."""
+    _, e = plan
+    words = e.quote.split()
+    assert pub._words(e.quote) == words
+    p = Plan(**{**plan[0].__dict__, "author_ta": words[0], "meaning": words[1]})
+    # shares letters with the name and the meaning, but no whole word
+    other = words[-1] + " " + words[-2]
+    assert pub.repeats_locked_text({**GOOD, "line_ta": other}, p) == []
+    assert pub.repeats_locked_text({**GOOD, "line_ta": other + " " + words[0]}, p)
 
 
 def test_discarded_rows_keep_their_colour(plan, agent_cfg):

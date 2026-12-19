@@ -28,6 +28,7 @@ from tools.storage import (
     entry_prefix,
     get_json,
 )
+from tools.trial_entry import TRIAL_DATE
 
 NAMES = ("short.mp4", "upload.txt", CHECK_NOTE)
 
@@ -52,6 +53,7 @@ def record_tracks(store: LocalStorage, config_dir: Path, dates: list[str]) -> in
     track is already listed. Returns how many rows were added."""
     quotes = {str(e.get("date")): e.get("quote") or "" for e in all_entries(config_dir)}
     held = []
+    dates = [d for d in dates if d != TRIAL_DATE]  # test runs never touch the real history
     for date in dates:
         saved = get_json(store, f"{entry_prefix(date)}/assets.json", default={}) or {}
         tracks = [*saved.get("retired", []), *([saved["track"]] if saved.get("track") else [])]

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -24,6 +25,8 @@ from pathlib import Path
 from app import git
 from app.config_edit import is_date
 from app.server import ApiError
+from tools import trial_entry
+from tools.trial_entry import TRIAL_DATE
 
 MODES = ("create", "rerender", "fresh")
 BUILD_STAGES = {"render", "critic", "retry_router", "human_review", "upload_text", "publish"}
@@ -114,9 +117,18 @@ class Runs:
                 work = self.dir / f"{key}-{n}"
             key = work.name
             work.mkdir(parents=True)
+            config = self.config_dir
+            if date == TRIAL_DATE:  # Test tools: a copy, so quotes and history stay untouched
+                config = work / "config"
+                try:
+                    trial_entry.build(config, self.config_dir)
+                except SystemExit as e:
+                    shutil.rmtree(work)
+                    raise ApiError("A test run copies one of your entries: save an entry with "
+                                   "a quote first.") from e  # fmt: skip
             cmd = [self.python, "-m", "agent.run", "--date", date, "--mode", mode, "--run-key",
                    key, "--run-dir", str(work), "--store", str(self.store),
-                   "--config", str(self.config_dir)]  # fmt: skip
+                   "--config", str(config)]  # fmt: skip
             if self.output:
                 cmd += ["--output", str(self.output)]
             if simulate:

@@ -87,6 +87,8 @@ def make_handler(routes: Routes, site: Path | None, port: int,
 
         def end_headers(self) -> None:
             self.send_header("X-Frame-Options", "DENY")  # no other site can frame the app
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
             super().end_headers()
 
         # ------------------------------------------------------------ answers
@@ -126,7 +128,9 @@ def make_handler(routes: Routes, site: Path | None, port: int,
             self.send_header("Content-Length", str(end - start + 1 if size else 0))
             if status == 206:
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-            self.send_header("Cache-Control", "no-cache")
+            fixed = urlsplit(self.path).path.startswith("/_next/static/")  # names hold a hash
+            self.send_header("Cache-Control", "max-age=31536000, immutable" if fixed
+                             else "no-store")  # a re-made Short never shows the old video
             self.end_headers()
             if head or not size:
                 return
