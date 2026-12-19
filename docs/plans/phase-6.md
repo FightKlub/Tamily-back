@@ -130,3 +130,34 @@ reads it only to call Gemini and never sends it to the browser or a log.
 - Full WSL suite after the fixes: 301 passed, 1 skipped (live Gemini test).
 
 ## Gate result
+**2026-12-19: PASS.**
+
+Verifier (on 98a2536; WSL suite 301 passed, 1 skipped = live Gemini test; ruff + config OK):
+
+| Test | Result | Evidence |
+|---|---|---|
+| save writes only that entry, one commit | pass | pytest |
+| Tamil bytes unchanged | pass | pytest, byte equality |
+| two Generates -> one run at a time | pass | pytest + real run: 409 |
+| every stage has status + duration | pass | pytest + real run (194 s, 13 rows) |
+| killed run shows stalled within 3 min | pass | pytest (fake clock, real kill) + real kill: at once |
+| known error shows cause + fix | pass | pytest + real `music_no_gpu` |
+| unknown error shows the log tail | pass | pytest + real `unknown_error` |
+
+Not run for real: the silent-but-alive 3 min case (fake clock only).
+
+Reviewer (4871e11..98a2536): no blockers, 7 should-fix items, all fixed in 36067c8 with tests:
+history.json written by two processes without a lock; a discarded row without a quote made the
+config invalid; startup cleanup during a run and before the port was ours; author name not locked
+after approval (decisions.md 2026-12-11); reused pid; a commit left by a failed push; history of
+a run that outlived its server. The fixes themselves were not reviewed by a second agent.
+
+After the fixes: WSL suite 312 passed, 1 skipped. Real `python -m app` in a throwaway clone with
+its own remote: second app on the port refused; app restarted mid-run -> run continued (237 s),
+old work files kept during it, its history committed and pushed; next start cleaned the old day
+and recorded its track; Delete removed the day; config still valid; no processes left.
+
+Known, left as is: a month file that holds only comments loses them on the first save, and a
+comment above an entry can end up above a newly inserted day; `git push` sends every commit
+waiting on the branch, not only the app's. upload_text fell back to the template in the real runs
+checked (Gemini repeats author_ta); worth a look before daily use.
