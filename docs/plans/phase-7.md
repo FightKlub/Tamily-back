@@ -150,4 +150,7 @@ Suite 328 passed, 1 skipped (live Gemini); front 20 unit tests; browser test 17/
 (Gemini + GPU) 15/15. The start-file check failed once because the test script was run from the wrong
 folder; from the right one it passed. Reviewer: no blockers, findings fixed (progress log).
 
-Owner check: _open_
+Owner check: _open_. First real Short made in the app on 2026-12-20 (Thirukkural 391). Found by it:
+- Pushes from the app failed (WSL's git had no GitHub sign-in): fixed, real push from WSL proven.
+- Four tests depended on the owner's live calendar, authors and history: they use a frozen copy now.
+- A correct one-word author name was flagged (read back at 0.80, limit 0.85): **to fix in Phase 8**.
