@@ -132,3 +132,22 @@ history was public by design.
   `.claude/hooks/guard.py`; a run may show `stalled` for up to 30 s after the laptop wakes.
 
 ## Gate result
+**2026-12-20: automatic tests all PASS; gate OPEN until the owner check.** Run by the `verifier` on
+back 9f8ccec, front 25ed2f8.
+
+| Test | Result |
+|---|---|
+| save creates a commit | pass |
+| Generate + panel every 5 s | pass: 5.0 s (fast and real); one 18.6 s gap while the real music was made (known, allowed up to 30 s) |
+| Retry stage resumes from that stage | pass: render retry, same track, 0 music events |
+| video previews | pass (plays, seeks; 1080x1920, 30 fps, h264 + aac, 15.0 s); owner check by eye |
+| Re-render keeps music + colour | pass |
+| Regenerate fresh | pass: new id, seed, colour; old track `discarded` |
+| Delete removes the output files | pass |
+| one start file | pass: start file on a spare port, shortcut target right; owner check with the shortcut |
+
+Suite 328 passed, 1 skipped (live Gemini); front 20 unit tests; browser test 17/17; real browser test
+(Gemini + GPU) 15/15. The start-file check failed once because the test script was run from the wrong
+folder; from the right one it passed. Reviewer: no blockers, findings fixed (progress log).
+
+Owner check: _open_
