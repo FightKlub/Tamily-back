@@ -257,3 +257,5 @@ here with a date. Never decide silently.
   santoor, bansuri, French horn, oboe, harpsichord. The prompts use only the first group + strings.
   `shift` 1 -> 3 (ACE-Step's value for turbo); "NN BPM" goes to its tempo setting; the main model
   leaves the GPU before the audio decode (`offload_dit_to_cpu`): 154 s per track instead of 230 s.
+  The final prompts (18 new tracks): 8.07 / 7.35, better than the old ones in every mood except
+  "proud" (quality 7.81 against 7.83, enjoyment 7.38 against 7.01).
