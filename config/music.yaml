@@ -1,9 +1,11 @@
 # Music on the laptop (Phase 5): ACE-Step 1.5 turbo, planner LM off (hard rule 3).
-# Benchmark 2026-12-18 (docs/plans/phase-5.md): ~2.5 min per track on the RTX 3050 Ti 4 GB.
+# Timed 2026-12-20 on the RTX 3050 Ti 4 GB: 154 s per track, 230 s with offload_dit_to_cpu off.
 acestep_dir: ~/.tamily-music/ACE-Step-1.5   # made by scripts/music_setup.sh + music_models.sh
 model: acestep-v15-turbo
 steps: 8
+shift: 3.0                    # the makers' value for turbo (their default, 1.0, is for other models)
 offload_to_cpu: true          # 4 GB card: model parts wait in system memory
+offload_dit_to_cpu: true      # the main model too: leaves room to make the final audio on the GPU
 quantization: int8_weight_only
 gen_seconds: 22               # ACE-Step ends tracks in silence: ask 22 s, the Short uses 15 s
 speed: 0.9                    # audio FX (brief §7): slower, softer

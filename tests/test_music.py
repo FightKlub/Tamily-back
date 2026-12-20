@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from music.generate import run
+from music.generate import run, split_bpm
 from music.runner import (
     MusicError,
     check_manifest,
@@ -22,12 +22,13 @@ from music.runner import (
     used_pairs,
 )
 from tests.conftest import needs_ffmpeg
-from tools.validate_config import ROOT
+from tools.validate_config import DEFAULT_CONFIG, ROOT, load_yaml_text
 
 SETTINGS = load_settings()
 JOB = {"run_id": "r1", "prompt": "slow veena and flute, no vocals", "seed": 7,
-       **{k: SETTINGS[k] for k in ("gen_seconds", "steps", "model", "offload_to_cpu",
-                                   "quantization", "speed", "target_lufs")}}  # fmt: skip
+       **{k: SETTINGS[k] for k in ("gen_seconds", "steps", "shift", "model", "offload_to_cpu",
+                                   "offload_dit_to_cpu", "quantization", "speed",
+                                   "target_lufs")}}  # fmt: skip
 
 
 def fake_gpu():
@@ -54,6 +55,23 @@ def tone_generator(prompt, seed, seconds, out_dir):
 def test_settings_are_valid_and_planner_free():
     assert SETTINGS["model"] == "acestep-v15-turbo" and "lm" not in SETTINGS["model"]
     assert SETTINGS["gen_seconds"] >= 20  # ACE-Step's silent ending must fall after 15 s
+
+
+def test_tempo_goes_to_its_own_setting():
+    assert split_bpm("slow flute, 62 BPM, no vocals") == ("slow flute, no vocals", 62)
+    assert split_bpm("slow flute, no vocals") == ("slow flute, no vocals", None)
+    assert split_bpm("60 bpm, flute") == ("flute", 60)
+    assert split_bpm("flute, 999 BPM") == ("flute, 999 BPM", None)  # outside ACE-Step's range
+
+
+def test_mood_prompts_use_instruments_the_model_can_play():
+    """Measured 2026-12-20: these came out as piano, guitar or bells."""
+    styles = load_yaml_text((DEFAULT_CONFIG / "styles.yaml").read_text(encoding="utf-8"))
+    weak = ("veena", "sitar", "tabla", "mridangam", "tanpura", "nadaswaram", "santoor", "bansuri")
+    for mood, prompt in styles["music_moods"].items():
+        assert not [w for w in weak if w in prompt.lower()], mood
+        assert split_bpm(prompt)[1], mood
+        assert "no vocals" in prompt, mood
 
 
 def test_no_gpu_gives_failed_manifest(tmp_path):

@@ -135,8 +135,9 @@ def make_track(prompt: str, seed: int, out_dir: Path, settings: dict, run_id: st
     env = {**os.environ, "HF_HUB_OFFLINE": "1", "PYTHONUNBUFFERED": "1"}
     posix = os.name == "posix"
     job = {"run_id": run_id, "prompt": prompt, "seed": int(seed),
-           **{k: settings[k] for k in ("gen_seconds", "steps", "model", "offload_to_cpu",
-                                       "quantization", "speed", "target_lufs")}}  # fmt: skip
+           **{k: settings[k] for k in ("gen_seconds", "steps", "shift", "model", "offload_to_cpu",
+                                       "offload_dit_to_cpu", "quantization", "speed",
+                                       "target_lufs")}}  # fmt: skip
     if simulate:
         job["simulate"] = simulate
     job_file = out_dir / "job.json"

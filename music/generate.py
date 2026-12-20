@@ -13,6 +13,7 @@ only (hard rule 3). Started by music/runner.py as its own process, so the GPU is
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 import traceback
@@ -26,8 +27,17 @@ from tools.audiofx import AudioFxError, process, validate  # noqa: E402
 
 STEPS = ("job", "gpu", "music_gen", "audio_fx", "validate")
 EVENT_PREFIX = "TAMILY_EVENT "
-JOB_KEYS = ("run_id", "prompt", "seed", "gen_seconds", "steps", "model", "offload_to_cpu",
-            "quantization", "speed", "target_lufs")  # fmt: skip
+JOB_KEYS = ("run_id", "prompt", "seed", "gen_seconds", "steps", "shift", "model", "offload_to_cpu",
+            "offload_dit_to_cpu", "quantization", "speed", "target_lufs")  # fmt: skip
+
+
+def split_bpm(prompt: str) -> tuple[str, int | None]:
+    """'flute, 62 BPM, no vocals' -> ('flute, no vocals', 62): ACE-Step takes the tempo as its own
+    setting, not in the text (its Tutorial.md). History keeps the whole prompt."""
+    m = re.search(r",?\s*\b(\d{2,3})\s*BPM\b", prompt, re.IGNORECASE)
+    if not m or not 30 <= int(m[1]) <= 300:
+        return prompt, None
+    return (prompt[: m.start()] + prompt[m.end() :]).strip(" ,"), int(m[1])
 
 
 class ModelLoadError(RuntimeError):
@@ -108,7 +118,8 @@ class AceStep:
         h = AceStepHandler()
         msg, ok = h.initialize_service(
             project_root=str(repo), config_path=self.job["model"], device="cuda",
-            offload_to_cpu=bool(self.job["offload_to_cpu"]), offload_dit_to_cpu=False,
+            offload_to_cpu=bool(self.job["offload_to_cpu"]),
+            offload_dit_to_cpu=bool(self.job["offload_dit_to_cpu"]),
             quantization=self.job["quantization"],
         )  # fmt: skip
         if not ok:  # ACE-Step returns its error instead of raising
@@ -125,8 +136,10 @@ class AceStep:
                 raise ModelLoadError(f"ACE-Step could not load the model:\n{str(e)[-1000:]}") from e
         from acestep.inference import GenerationConfig, GenerationParams, generate_music
 
-        params = GenerationParams(caption=prompt, lyrics="[Instrumental]", duration=seconds,
-                                  seed=seed, inference_steps=int(self.job["steps"]),
+        caption, bpm = split_bpm(prompt)
+        params = GenerationParams(caption=caption, bpm=bpm, shift=float(self.job["shift"]),
+                                  lyrics="[Instrumental]", duration=seconds, seed=seed,
+                                  inference_steps=int(self.job["steps"]),
                                   thinking=False)  # fmt: skip
         config = GenerationConfig(batch_size=1, audio_format="wav", use_random_seed=False)
         result = generate_music(self.handler, None, params, config, save_dir=str(out_dir))

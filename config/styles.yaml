@@ -111,13 +111,16 @@ layouts:
     order: [quote, author, translation, meaning]
 
 # Music prompt ideas per mood. Describe the SOUND only: never name an artist, film or song.
+# Use instruments the model plays well (measured 2026-12-20, docs/decisions.md): flute, strings, cello,
+# piano, nylon guitar, harp, clarinet. It cannot play veena, sitar, tabla, mridangam, tanpura or
+# nadaswaram. "NN BPM" sets the tempo.
 music_moods:
-  calm: "slow veena and bamboo flute, soft sustained strings, gentle and nostalgic, 62 BPM, no vocals"
-  proud: "slow stately nadaswaram-like reed melody, warm strings, soft mridangam pulse, dignified, 66 BPM, no vocals"
-  sad: "slow solo flute over low strings and soft tanpura drone, tender and sorrowful, 56 BPM, no vocals"
-  hopeful: "slow bright veena arpeggios, rising strings, light hand percussion, warm and hopeful, 68 BPM, no vocals"
-  devotional: "slow tanpura drone, temple-bell shimmer, soft flute melody, peaceful and devotional, 60 BPM, no vocals"
-  reflective: "slow sparse santoor-like plucks, airy pads, soft strings, thoughtful, 58 BPM, no vocals"
+  calm: "1980s South Indian film music, instrumental interlude, lyrical flute melody answered by a lush string orchestra, fingerpicked nylon guitar, warm melodic bass, nostalgic and tender, vintage analog recording, 66 BPM, no vocals"
+  proud: "1980s South Indian film music, orchestral theme, sweeping string orchestra with cello counter melody, soft grand piano, broad and dignified, vintage analog recording, 72 BPM, no vocals"
+  sad: "1980s South Indian film music, instrumental interlude, sorrowful cello and soft string orchestra, gentle nylon guitar arpeggios, lonely flute, tender and aching, vintage analog recording, 60 BPM, no vocals"
+  hopeful: "1980s South Indian film music, instrumental interlude, bright flute melody, light pizzicato strings, harp and fingerpicked nylon guitar, melodic bass, warm and hopeful, vintage analog recording, 76 BPM, no vocals"
+  devotional: "1980s South Indian film music, devotional instrumental, gentle flute melody over hushed string orchestra, soft harp arpeggios and quiet organ, serene and peaceful, vintage analog recording, 60 BPM, no vocals"
+  reflective: "1980s South Indian film music, instrumental interlude, soft grand piano and nylon guitar, slow cello melody, quiet string orchestra, thoughtful and wistful, vintage analog recording, 64 BPM, no vocals"
 
 defaults:
   layout: centered_serif

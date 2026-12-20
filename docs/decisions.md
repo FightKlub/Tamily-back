@@ -249,3 +249,11 @@ here with a date. Never decide silently.
   its own font colour, added to `styles.yaml` (`text`). The 8 starter colours stay and still use the
   cream/brown text by contrast (2026-12-11), as does any `#RRGGBB` that is not on the list. The
   Director may pick any of the 58; the last-4 rule is unchanged.
+- 2026-12-20 — **Owner: music in the style of a 1980s South Indian film orchestra** for all six moods
+  (never naming an artist or song). Why: 164 test tracks, judged by Meta's audiobox-aesthetics and an
+  AudioSet tagger. Quality / enjoyment, mean of 18 tracks each: old prompts 7.72 / 6.79, Western
+  classical 7.79 / 7.10, 1980s film orchestra 8.16 / 7.50. Played well: harp, cello, piano, flute,
+  nylon guitar, clarinet. Not recognised: veena, sitar, tabla, mridangam, tanpura, nadaswaram,
+  santoor, bansuri, French horn, oboe, harpsichord. The prompts use only the first group + strings.
+  `shift` 1 -> 3 (ACE-Step's value for turbo); "NN BPM" goes to its tempo setting; the main model
+  leaves the GPU before the audio decode (`offload_dit_to_cpu`): 154 s per track instead of 230 s.
