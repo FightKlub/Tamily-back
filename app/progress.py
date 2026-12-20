@@ -99,6 +99,8 @@ def read_run(work: Path, alive: Callable[[int, str], bool],
         quiet = life is not None and (now - life).total_seconds() > STALLED_AFTER_S
         state = "stalled" if (gone or quiet) else "running"
         if state == "stalled":
+            now = life or now  # its clock stopped at the last sign of life
+            stages = stages_of(events, now)
             for row in stages:
                 if row["status"] in ("running", "waiting"):
                     row.update(status="stalled", cause=STALL_CAUSE, fix=STALL_FIX)

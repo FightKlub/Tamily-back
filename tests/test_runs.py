@@ -162,6 +162,14 @@ def test_retry_mode_mapping():
     assert retry_mode("create", "director") == "create"
 
 
+def test_clock_of_a_stalled_run_stops(tmp_path):
+    d = write_run(tmp_path / "r", [ev("render", "running", T0 + timedelta(seconds=10), "build")],
+                  info={"exit_code": -9})  # fmt: skip
+    for later in (60, 6000):
+        r = progress.read_run(d, alive=lambda p, run: False, now=T0 + timedelta(seconds=later))
+        assert r["duration_s"] == 10 and r["stages"][0]["duration_s"] == 0
+
+
 def test_old_run_with_an_exit_code_is_never_active(tmp_path):
     write_run(tmp_path / "old", [], info={"exit_code": -9})
     r = Runs(tmp_path, tmp_path, tmp_path, None, tmp_path, alive=lambda p, run: True)
