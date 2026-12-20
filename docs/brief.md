@@ -54,6 +54,7 @@ Faceless YouTube channel for the Tamil-speaking community (Tamil Nadu + worldwid
 - Font: classic, traditional (book-like, literary) Tamil font.
 - Music mood matches the quote's mood (calm, proud, sad, hopeful…), always slow and soothing.
 - Text colour: chosen automatically (light or dark) for best contrast with the background.
+  ⟨owner update 2026-12-20⟩ A list colour can have its own font colour (`text` in `styles.yaml`).
 - One Short live daily at **5:00 pm IST**. Owner **uploads manually**; system only produces the
   video file and its upload text.
 
@@ -182,7 +183,7 @@ separate process so the GPU memory is freed when it ends. Each step writes a sta
 1. Inputs: Tamil text, English translation, meaning (locked), layout (fonts, boxes, palette), earthy
    colour, processed music.
 2. Background: FFmpeg 1080×1920, 15 s, single colour, slow breathing (brighten/dim), that colour only.
-3. Text colour: light or dark, whichever has higher contrast.
+3. Text colour: the list colour's own `text`, else light or dark, whichever has higher contrast.
 4. Pillow + libraqm; classic Tamil font for Tamil words, author line, Tamil meaning; English font
    for translation. All blocks drawn into **one still text image**, stacked: Tamil words,
    "— Author" (Tamil script), English translation, meaning. Block slightly above centre. No channel name.

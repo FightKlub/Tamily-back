@@ -89,6 +89,15 @@ def pick_text_colour(background: str, light: str, dark: str) -> str:
     return light if contrast_ratio(background, light) >= contrast_ratio(background, dark) else dark
 
 
+def text_colour_for(background: str, styles: dict) -> str:
+    """The owner's font colour for this background (`text` in styles.yaml, owner 2026-12-20); a
+    colour without one gets the light or dark text colour with the higher contrast."""
+    for c in styles["colours"]:
+        if c["hex"].upper() == background.upper() and c.get("text"):
+            return c["text"]
+    return pick_text_colour(background, **styles["text_colours"])
+
+
 # ---------------------------------------------------------------- layout
 
 

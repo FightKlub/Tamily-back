@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from tests.frozen import DEFAULT_CONFIG
+from tools.text_image import contrast_ratio
 from tools.validate_config import ROOT, load_yaml_text, main, validate
 
 
@@ -39,7 +40,15 @@ def test_layouts_and_colours():
     for name, layout in styles["layouts"].items():
         assert layout["order"] == ["quote", "author", "translation", "meaning"], name
         assert layout["block_center_y"] < 0.5, f"{name} must sit slightly above centre"
-    assert len(styles["colours"]) == 8
+    assert len(styles["colours"]) == 58  # 8 starter colours + the owner's 50 (2026-12-20)
+    for c in styles["colours"]:
+        if "text" in c:
+            assert contrast_ratio(c["hex"], c["text"]) >= 4.5, c["name"]
+
+
+def test_colour_listed_twice_is_reported(cfg):
+    _edit_yaml(cfg / "styles.yaml", lambda d: d["colours"][1].update(name="Terracotta"))
+    _assert_problem(cfg, "name 'terracotta' is listed twice")
 
 
 def test_authors_complete_and_name_ta_not_invented():

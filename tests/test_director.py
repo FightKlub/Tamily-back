@@ -94,7 +94,8 @@ def test_avoids_last_4_colours(ctx):
     set_history(cfg, [_hist("2026-11-0" + str(i + 1), h) for i, h in enumerate(used)])
     entry, styles, history, s = load()
     choices = pl._choices(entry, styles, history, s)
-    assert choices["colours"] == ["clay", "sandstone", "sage", "deep teak"]
+    names = [c["name"] for c in styles["colours"]]
+    assert choices["colours"] == names[4:]  # everything but the four just used
     bad = pl.build_plan(entry, styles, "calm", "ochre", "tamil_large")
     assert any("last 4" in p for p in pl.validate_plan(bad, entry, styles, history, s))
     # an older (5th) Short's colour is allowed again

@@ -24,7 +24,7 @@ from tools.background import check_background
 from tools.errors import RenderError
 from tools.ocr import THRESHOLD, ocr, similarity
 from tools.render import DURATION, FPS, H, W
-from tools.text_image import BLOCKS, TAMIL_BLOCKS, Texts, build_text_image, pick_text_colour
+from tools.text_image import BLOCKS, TAMIL_BLOCKS, Texts, build_text_image, text_colour_for
 from tools.validate_config import ROOT
 
 TAMIL = re.compile("[\u0b80-\u0bff]")  # Tamil Unicode block (escapes, not typed)
@@ -94,8 +94,7 @@ def text_box(frame: Image.Image, threshold: int = 60) -> tuple[int, int, int, in
 def check_text(video: Path, texts: Texts, layout: dict, colour_hex: str, styles: dict,
                workdir: Path) -> list[dict]:  # fmt: skip
     fonts = {k: ROOT / v for k, v in styles["fonts"].items()}
-    colour = pick_text_colour(colour_hex, styles["text_colours"]["light"],
-                              styles["text_colours"]["dark"])  # fmt: skip
+    colour = text_colour_for(colour_hex, styles)
     blocks = build_text_image(texts, layout, fonts, colour).blocks
     out = []
     names = [b.name for b in blocks]

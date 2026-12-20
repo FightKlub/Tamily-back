@@ -22,7 +22,7 @@ from pathlib import Path
 
 from tools.background import TO_709, breathing_chain, colour_source, resolve_colour
 from tools.errors import RenderError, stderr_tail
-from tools.text_image import TextImage, Texts, build_text_image, pick_text_colour
+from tools.text_image import TextImage, Texts, build_text_image, text_colour_for
 from tools.validate_config import DEFAULT_CONFIG, ROOT, load_yaml_text
 
 DURATION = 15.0
@@ -98,9 +98,7 @@ def render(job: RenderJob, styles: dict, workdir: Path | None = None) -> RenderR
         raise RenderError("audio", f"music is {music_len:.2f} s; at least {DURATION:.0f} s needed")
 
     fonts = {k: ROOT / v for k, v in styles["fonts"].items()}
-    colour = pick_text_colour(
-        job.background_hex, styles["text_colours"]["light"], styles["text_colours"]["dark"]
-    )
+    colour = text_colour_for(job.background_hex, styles)
     text_img = build_text_image(job.texts, styles["layouts"][job.layout_name], fonts, colour)
 
     job.out.parent.mkdir(parents=True, exist_ok=True)

@@ -16,6 +16,7 @@ from tools.text_image import (
     build_text_image,
     contrast_ratio,
     pick_text_colour,
+    text_colour_for,
 )
 
 LIGHT, DARK = "#F5EFE6", "#2A211B"
@@ -25,6 +26,15 @@ def test_text_colour_picks_higher_contrast():
     assert pick_text_colour("#4E3B2C", LIGHT, DARK) == LIGHT  # deep teak -> cream
     assert pick_text_colour("#C9AE8A", LIGHT, DARK) == DARK  # sandstone -> brown
     assert contrast_ratio("#000000", "#FFFFFF") == pytest.approx(21.0)
+
+
+def test_text_colour_comes_from_the_owners_list():
+    styles = {"colours": [{"name": "a", "hex": "#17251C", "text": "#F2EBDD"},
+                          {"name": "b", "hex": "#C9AE8A"}],
+              "text_colours": {"light": LIGHT, "dark": DARK}}  # fmt: skip
+    assert text_colour_for("#17251c", styles) == "#F2EBDD"  # the owner's font colour
+    assert text_colour_for("#C9AE8A", styles) == DARK  # none given -> higher contrast
+    assert text_colour_for("#4E3B2C", styles) == LIGHT  # not on the list -> higher contrast
 
 
 def _check_inside(ti, layout):

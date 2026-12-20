@@ -8,7 +8,7 @@ flowchart TD
   L["Layout<br/>fonts · boxes · palette"] --> TR
   TR["Text renderer · Pillow + libraqm<br/>stack: Tamil words / — Author / English / meaning"] --> FC{"Fit check<br/>any block overflows?"}
   FC -- "yes: shrink or wrap" --> TR
-  FC -- no --> TC["Text colour<br/>light or dark, higher contrast"]
+  FC -- no --> TC["Text colour<br/>the colour's own, else light or dark"]
   TC --> PNG["Text overlay<br/>one transparent PNG · slightly above centre"]
   BGC["Earthy colour<br/>from owner's list"] --> BG["Background · FFmpeg<br/>1080×1920 · 15 s · one colour<br/>slow breathing brightness"]
   BG --> CO["Composite<br/>overlay PNG for full 15 s"]

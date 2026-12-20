@@ -2,6 +2,7 @@
 # Background rule (hard rule 5): ONE plain earthy colour per Short, slow breathing brightness only.
 # The owner may type any earthy colour in an entry's `background`; if it is empty the Director
 # picks one of `colours` below, avoiding colours used recently (history.json).
+# `text` (optional) = the font colour for that background; without it: see `text_colours`.
 
 colours:
   - {name: terracotta, hex: "#B5653B"}
@@ -12,12 +13,68 @@ colours:
   - {name: sandstone, hex: "#C9AE8A"}
   - {name: sage, hex: "#8A9A7B"}
   - {name: deep teak, hex: "#4E3B2C"}
+  # 1. Deep forest
+  - {name: Black Forest, hex: "#17251C", text: "#F2EBDD"}
+  - {name: Deep Pine, hex: "#1B3025", text: "#F4F0E6"}
+  - {name: Moss Green, hex: "#354333", text: "#F3F0E5"}
+  - {name: Olive Bark, hex: "#41432D", text: "#F5F0DF"}
+  - {name: Cypress, hex: "#263A32", text: "#EEECE3"}
+  - {name: Dark Fern, hex: "#344A3B", text: "#F4F1E8"}
+  - {name: Forest Floor, hex: "#29372A", text: "#EAE5D5"}
+  - {name: Muddy Sage, hex: "#505744", text: "#F5F1E6"}
+  - {name: Juniper, hex: "#354B46", text: "#F1EEE4"}
+  - {name: Swamp Green, hex: "#303B2D", text: "#EEE9D8"}
+  # 2. Dark soil and brown
+  - {name: Dark Umber, hex: "#35251D", text: "#F3E8D8"}
+  - {name: Burnt Coffee, hex: "#3B2922", text: "#F5EDE2"}
+  - {name: Walnut, hex: "#493328", text: "#F2E8D9"}
+  - {name: Espresso, hex: "#2B1D18", text: "#F5EBDD"}
+  - {name: Rich Soil, hex: "#403126", text: "#F0E5D4"}
+  - {name: Dark Mahogany, hex: "#442820", text: "#F4E8DC"}
+  - {name: Chestnut, hex: "#55392D", text: "#F6EDE1"}
+  - {name: Cocoa Brown, hex: "#49352D", text: "#F3E9DD"}
+  - {name: Bark Brown, hex: "#30241F", text: "#EDE3D5"}
+  - {name: Roasted Earth, hex: "#594132", text: "#F5EBDD"}
+  # 3. Dark clay and terracotta
+  - {name: Dark Terracotta, hex: "#713D2E", text: "#F7EFE5"}
+  - {name: Burnt Sienna, hex: "#79452F", text: "#F8F0E3"}
+  - {name: Oxide Red, hex: "#642F29", text: "#F4E8DD"}
+  - {name: Dried Brick, hex: "#673A32", text: "#F5EDE4"}
+  - {name: Rust Brown, hex: "#75412F", text: "#F8F0E6"}
+  - {name: Canyon Clay, hex: "#82513B", text: "#F9F1E6"}
+  - {name: Red Earth, hex: "#63382F", text: "#F4EADF"}
+  - {name: Smoked Paprika, hex: "#733C30", text: "#F7EEE2"}
+  - {name: Copper Soil, hex: "#684333", text: "#F5EBDD"}
+  - {name: Autumn Rust, hex: "#754A36", text: "#F7EFE5"}
+  # 4. Dark stone and mineral
+  - {name: Volcanic Ash, hex: "#292C29", text: "#EEECE4"}
+  - {name: Charcoal Earth, hex: "#30312D", text: "#F0EDE3"}
+  - {name: Dark Slate, hex: "#343A3B", text: "#ECEFEB"}
+  - {name: Graphite, hex: "#292D30", text: "#F0F0EB"}
+  - {name: Iron Ore, hex: "#403B37", text: "#F0EAE1"}
+  - {name: Smoked Stone, hex: "#494641", text: "#F4F0E8"}
+  - {name: Basalt, hex: "#343532", text: "#EEECE3"}
+  - {name: Ash Brown, hex: "#514941", text: "#F3EDE3"}
+  - {name: Muddy Grey, hex: "#484941", text: "#F0EFE5"}
+  - {name: Obsidian Moss, hex: "#252E29", text: "#EDEBE0"}
+  # 5. Dark autumn and muted earth
+  - {name: Dark Mustard, hex: "#65502D", text: "#F8F1E2"}
+  - {name: Antique Olive, hex: "#55502F", text: "#F5F0DF"}
+  - {name: Dried Tobacco, hex: "#59402D", text: "#F5EBDD"}
+  - {name: Muted Ochre, hex: "#72552F", text: "#F8F0E2"}
+  - {name: Dark Khaki, hex: "#514A35", text: "#F2EDDF"}
+  - {name: Earthy Plum, hex: "#49313C", text: "#F3E9E9"}
+  - {name: Dried Rosewood, hex: "#593A3A", text: "#F5EAEA"}
+  - {name: Dark Aubergine, hex: "#382936", text: "#F0E9F0"}
+  - {name: Smoked Burgundy, hex: "#4C2F32", text: "#F6EAEA"}
+  - {name: Olive Bronze, hex: "#625337", text: "#F5EFDF"}
 
 breathing:
   amplitude: 0.06      # brightness swings +/- 6 %
   period_s: 7.5        # one slow brighten-and-dim cycle
 
-# Text colour is chosen per Short: whichever of these two has the higher contrast with the
+# A colour without its own `text` (and any #RRGGBB typed in an entry that is not on the list) uses
+# whichever of these two has the higher contrast with the
 # background (brief §8.3).
 text_colours:
   light: "#F5EFE6"

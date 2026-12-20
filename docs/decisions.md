@@ -245,3 +245,7 @@ here with a date. Never decide silently.
   compared whole; the rules (2 Tamil words in a row, any word of the author's name) are unchanged.
   Real Gemini, 5 answers each: 0 of 5 fully accepted before, 3 of 5 after; the good parts of the
   others are kept. Test runs also used the quote's first word as the author's name; fixed.
+- 2026-12-20 — **Owner's 50 new background colours** (forest, soil, clay, stone, autumn), each with
+  its own font colour, added to `styles.yaml` (`text`). The 8 starter colours stay and still use the
+  cream/brown text by contrast (2026-12-11), as does any `#RRGGBB` that is not on the list. The
+  Director may pick any of the 58; the last-4 rule is unchanged.

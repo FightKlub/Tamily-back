@@ -147,6 +147,10 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
     # styles: defaults must point at things that exist; prompts must not name artists/songs
     layouts = styles["layouts"]
     colour_names = {c["name"] for c in styles["colours"]}
+    for key in ("name", "hex"):  # both look a colour up, so a repeat would hide the second one
+        vals = [c[key].lower() for c in styles["colours"]]
+        for dup in sorted({v for v in vals if vals.count(v) > 1}):
+            problems.append(f"styles.yaml: colours: {key} '{dup}' is listed twice")
     d = styles["defaults"]
     if d["layout"] not in layouts:
         problems.append(f"styles.yaml: defaults/layout '{d['layout']}' is not a layout")
