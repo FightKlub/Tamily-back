@@ -93,8 +93,8 @@ def test_render_uses_entry_background(styles):
 def test_blank_entry_background_uses_default(styles, tmp_path):
     import shutil as sh
 
+    from tests.frozen import DEFAULT_CONFIG
     from tools.render import job_from_config
-    from tools.validate_config import DEFAULT_CONFIG
 
     cfg = tmp_path / "config"
     sh.copytree(DEFAULT_CONFIG, cfg)

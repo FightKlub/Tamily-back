@@ -5,10 +5,11 @@ from __future__ import annotations
 
 import pytest
 
+from tests.frozen import DEFAULT_CONFIG
 from tools import assets as a
 from tools.storage import LocalStorage, exists
 from tools.text_image import Texts
-from tools.validate_config import DEFAULT_CONFIG, load_yaml_text
+from tools.validate_config import load_yaml_text
 
 # The Tamil quote is read byte-for-byte from the owner's content file (never typed by a model).
 _ENTRIES = load_yaml_text((DEFAULT_CONFIG / "content" / "2026-12.yaml").read_text("utf-8"))

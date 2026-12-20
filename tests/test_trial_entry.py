@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import shutil
 
+from tests.frozen import DEFAULT_CONFIG
 from tools import trial_entry as te
-from tools.validate_config import DEFAULT_CONFIG, load_yaml_text, validate
+from tools.validate_config import load_yaml_text, validate
 
 
 def _entry(cfg, date):
@@ -19,7 +20,7 @@ def _entry(cfg, date):
 
 def test_trial_entry_copies_tamil_bytes_and_validates(tmp_path):
     out = tmp_path / "cfg"
-    entry = te.build(out)
+    entry = te.build(out, DEFAULT_CONFIG)
     src = _entry(DEFAULT_CONFIG, "2026-12-15")
     trial = _entry(out, te.TRIAL_DATE)
     assert trial["quote"].encode() == src["quote"].encode()

@@ -12,7 +12,8 @@ import pytest
 
 from app import config_edit as ce
 from app.server import ApiError
-from tools.validate_config import DEFAULT_CONFIG, load_yaml_text
+from tests.frozen import DEFAULT_CONFIG
+from tools.validate_config import load_yaml_text
 
 REAL = load_yaml_text((DEFAULT_CONFIG / "content" / "2026-12.yaml").read_text("utf-8"))
 E15 = next(e for e in REAL if e["date"] == "2026-12-15")
@@ -224,3 +225,23 @@ def test_month_data_shape(repo):
     assert ce.month_data(cfg(repo), "2031-05")["entries"] == []
     with pytest.raises(ApiError):
         ce.month_data(cfg(repo), "../x")
+
+
+def test_push_signs_in_through_windows(tmp_path, monkeypatch):
+    """WSL's git has no GitHub sign-in: without this every push from the app fails."""
+    from app import git as app_git
+
+    helper = tmp_path / "Program Files" / "gcm.exe"
+    monkeypatch.setattr(app_git, "WINDOWS_LOGIN", helper)
+    assert app_git.login_args() == []
+    helper.parent.mkdir()
+    helper.write_bytes(b"")
+    seen = []
+
+    def fake(repo, *args, timeout=60):
+        seen.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(app_git, "_git", fake)
+    assert app_git.push(tmp_path) == (True, None)
+    assert seen[0][0] == "-c" and "Program\\ Files" in seen[0][1] and "push" in seen[0]

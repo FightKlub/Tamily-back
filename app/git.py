@@ -12,6 +12,14 @@ from pathlib import Path
 
 LOCK = threading.RLock()  # saves and the after-run history commit never interleave
 PUSH_TIMEOUT_S = 90
+# WSL's git has no sign-in of its own (2026-12-20: every push from the app failed)
+WINDOWS_LOGIN = Path("/mnt/c/Program Files/Git/mingw64/bin/git-credential-manager.exe")
+
+
+def login_args() -> list[str]:
+    if not WINDOWS_LOGIN.is_file():
+        return []
+    return ["-c", "credential.helper=" + str(WINDOWS_LOGIN).replace(" ", "\\ ")]
 
 
 def _git(repo: Path, *args: str, timeout: float = 60) -> subprocess.CompletedProcess:
@@ -52,7 +60,7 @@ def push(repo: Path) -> tuple[bool, str | None]:
     """(pushed, note for the owner if not)."""
     with LOCK:
         try:
-            p = _git(repo, "push", "-q", timeout=PUSH_TIMEOUT_S)
+            p = _git(repo, *login_args(), "push", "-q", timeout=PUSH_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             return False, NOT_PUSHED.format("no answer")
         if p.returncode == 0:

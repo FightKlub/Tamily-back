@@ -14,6 +14,8 @@ if [ "$1" = new ]; then
   git config user.name Test; git config user.email test@example.com
   # code as it is now, also when not committed yet
   for d in agent app music tools tests; do rm -rf "$d"; cp -r "$here/$d" .; done
+  # a frozen calendar, authors and history: the owner's real days may not change the test
+  rm -rf config/content; cp -r "$here/tests/fixtures/config/." config/
   sed -i "s#^output_dir:.*#output_dir: $home/Videos#" config/agent.yaml
   git add -A; git commit -q -m "e2e copy"; git push -q
 fi

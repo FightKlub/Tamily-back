@@ -18,7 +18,7 @@ import pytest
 from app import progress
 from app.runs import Runs, retry_mode
 from app.server import ApiError
-from tools.validate_config import DEFAULT_CONFIG
+from tests.frozen import DEFAULT_CONFIG
 
 linux = pytest.mark.skipif(sys.platform != "linux", reason="process checks use /proc (WSL)")
 

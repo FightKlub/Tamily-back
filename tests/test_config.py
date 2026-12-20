@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tools.validate_config import DEFAULT_CONFIG, ROOT, load_yaml_text, main, validate
+from tests.frozen import DEFAULT_CONFIG
+from tools.validate_config import ROOT, load_yaml_text, main, validate
 
 
 def _brief_quote() -> str:

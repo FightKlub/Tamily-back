@@ -20,10 +20,11 @@ from app import files
 from app.api import AppSettings, build_routes, startup
 from app.config_edit import all_entries
 from app.server import ApiError, serve
+from tests.frozen import DEFAULT_CONFIG
 from tools import history_file
 from tools.assets import text_key
 from tools.storage import LocalStorage, put_json
-from tools.validate_config import DEFAULT_CONFIG, ROOT, validate
+from tools.validate_config import ROOT, validate
 
 ENTRY = next(e for e in all_entries(DEFAULT_CONFIG) if str(e["date"]) != "2099-01-01")
 DAY = str(ENTRY["date"])

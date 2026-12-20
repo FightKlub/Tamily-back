@@ -8,9 +8,10 @@ import json
 import music.runner as mr
 from agent.events import ListSink, Reporter
 from agent.run import local_music
+from tests.frozen import DEFAULT_CONFIG
 from tools import assets as a
 from tools.storage import LocalStorage, put_json
-from tools.validate_config import DEFAULT_CONFIG, load_yaml_text
+from tools.validate_config import load_yaml_text
 
 STYLES = load_yaml_text((DEFAULT_CONFIG / "styles.yaml").read_text("utf-8"))
 

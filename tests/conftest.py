@@ -13,9 +13,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.frozen import DEFAULT_CONFIG
 from tools.render import RenderJob, render
 from tools.text_image import Texts
-from tools.validate_config import DEFAULT_CONFIG, ROOT, load_yaml_text
+from tools.validate_config import ROOT, load_yaml_text
 
 SAMPLES_DIR = ROOT / "renders" / "samples"  # gitignored; frames for the owner's visual check
 PLACEHOLDER_EN = "Every town is our town; everyone is our kin. (test placeholder)"

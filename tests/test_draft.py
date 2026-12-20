@@ -7,7 +7,8 @@ import pytest
 from agent.llm import FakeLLM, LLMError
 from app.draft import draft
 from app.server import ApiError
-from tools.validate_config import DEFAULT_CONFIG, load_yaml_text
+from tests.frozen import DEFAULT_CONFIG
+from tools.validate_config import load_yaml_text
 
 QUOTE = next(e for e in load_yaml_text((DEFAULT_CONFIG / "content" / "2026-12.yaml")
              .read_text("utf-8")) if e["date"] == "2026-12-15")["quote"]  # fmt: skip
