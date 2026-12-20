@@ -20,5 +20,17 @@
     "mood": "reflective",
     "status": "discarded",
     "flagged": false
+  },
+  {
+    "date": "2026-12-20",
+    "quote": "கற்க கசடறக் கற்பவை கற்றபின்\nநிற்க அதற்குத் தக.",
+    "background": "#8A9A7B",
+    "music": "slow veena and bamboo flute, soft sustained strings, gentle and nostalgic, 62 BPM, no vocals",
+    "music_seed": 1448203324,
+    "music_track": "calm-music-2026-12-20-065932",
+    "layout": "left_aligned",
+    "mood": "calm",
+    "status": "published",
+    "flagged": true
   }
 ]
