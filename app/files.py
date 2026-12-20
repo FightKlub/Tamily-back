@@ -15,9 +15,11 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from agent import plan as pl
 from agent.publish import CHECK_NOTE
 from app.config_edit import all_entries, is_date
 from app.server import ApiError
+from tools import assets as asset_store
 from tools import history_file
 from tools.storage import (
     CLEANUP_DAYS,
@@ -49,9 +51,26 @@ def output_file(output: Path, date: object, name: str) -> Path:
     return p
 
 
-def day_files(store: LocalStorage, output: Path | None, date: object) -> dict:
-    """What there is of a day: the finished Short (Videos\\Tamily) and whether its music is still
-    saved, so Re-render is possible (work files go after 7 days)."""
+def no_rerender(store: LocalStorage, config_dir: Path, date: str) -> str | None:
+    """Why Re-render is not possible for this day, or None: "music" (no saved music, work files
+    go after 7 days), "text" (a text was changed since), "entry" (gone or not approved)."""
+    saved = asset_store.load(store, date) or {}
+    if not saved.get("track") or not exists(store, asset_store.music_path(date)):
+        return "music"
+    if date == TRIAL_DATE:  # its entry lives in the run's own config copy
+        return None
+    try:
+        entry = pl.load_entry(date, config_dir)
+    except (pl.AgentStop, KeyError, ValueError):
+        return "entry"
+    if not entry.approved:
+        return "entry"
+    return None if saved.get("text_key") == asset_store.text_key(entry.texts()) else "text"
+
+
+def day_files(store: LocalStorage, output: Path | None, date: object, config_dir: Path) -> dict:
+    """What there is of a day: the finished Short (Videos\\Tamily), and whether it can be
+    re-rendered."""
     date = _date(date)
     folder = output / date if output else None
 
@@ -61,11 +80,9 @@ def day_files(store: LocalStorage, output: Path | None, date: object) -> dict:
 
     video = folder / "short.mp4" if folder else None
     made = video.stat().st_mtime_ns if video and video.is_file() else None
-    assets = get_json(store, f"{entry_prefix(date)}/assets.json", default={}) or {}
     return {"date": date, "video": made is not None, "version": str(made or ""),
             "upload": text("upload.txt"), "check": text(CHECK_NOTE),
-            "music_saved": bool(assets.get("track")) and exists(
-                store, f"{entry_prefix(date)}/music.wav")}  # fmt: skip
+            "no_rerender": no_rerender(store, config_dir, date)}  # fmt: skip
 
 
 def record_tracks(store: LocalStorage, config_dir: Path, dates: list[str]) -> int:

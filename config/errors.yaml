@@ -25,6 +25,10 @@
   cause: "A Tamil or English font file is missing or cannot be read."
   fix: "Check assets/fonts/ and the font paths in styles.yaml."
 
+- match: "to re-render"
+  cause: "The saved music is gone (cleaned up after 7 days), or the entry's text was changed since."
+  fix: "Press Generate on that day, or Regenerate fresh for new music."
+
 - match: "no Gemini key"
   cause: "The Gemini key is not saved on this laptop."
   fix: "Save it with the PowerShell command in docs/secrets.md, then press Generate again."

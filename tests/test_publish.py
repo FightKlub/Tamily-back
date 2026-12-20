@@ -197,6 +197,29 @@ def test_tamil_words_are_compared_whole(plan):
     assert pub.repeats_locked_text({**GOOD, "line_ta": other + " " + words[0]}, p)
 
 
+def test_hashtags_may_not_hold_the_locked_texts_either(plan):
+    p, e = plan
+    two = e.quote.split()[:2]
+    for tags in (["#" + "".join(two)], ["#" + "_".join(two)], ["#" + two[0], "#" + two[1]],
+                 ["#" + "".join(e.translation.split()[:4]).replace(",", "")],
+                 ["#" + e.author_ta.split()[-1]]):  # fmt: skip
+        assert pub.part_problems({**GOOD, "hashtags": tags}, p)["hashtags"], tags
+    assert pub.part_problems({**GOOD, "hashtags": ["#Wisdom", "#OldWords"]}, p)["hashtags"] == []
+
+
+def test_invisible_characters_and_endings_do_not_hide_a_copy(plan):
+    p, e = plan
+    w = e.quote.split()
+    hidden = w[0] + "\u00ad " + w[1][:2] + "\u200e" + w[1][2:]  # soft hyphen, direction mark
+    assert pub.repeats_locked_text({**GOOD, "line_ta": hidden}, p)
+    # a name with a Tamil ending: built from a config word, its last sign replaced by others
+    stem = next(x.rstrip("\u0bcd") for x in (e.quote + " " + e.meaning).split()
+                if x.endswith("\u0bcd") and len(x) > 4)  # fmt: skip
+    named = Plan(**{**p.__dict__, "quote": "q", "meaning": "m", "author_ta": stem + "\u0bcd"})
+    for ending in ("\u0bbf\u0ba9\u0bcd", "\u0bc8"):
+        assert pub.repeats_locked_text({**GOOD, "line_ta": "x " + stem + ending}, named)
+
+
 def test_discarded_rows_keep_their_colour(plan, agent_cfg):
     p, _ = plan
     t0 = {"id": "calm-0", "prompt": "calm prompt", "seed": 4, "colour_hex": "#b5653b"}

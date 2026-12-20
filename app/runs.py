@@ -22,7 +22,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app import git
+from app import git, progress
 from app.config_edit import is_date
 from app.server import ApiError
 from tools import trial_entry
@@ -102,7 +102,19 @@ class Runs:
         if not isinstance(stage, str) or not stage:
             raise ApiError("which stage to retry?")
         mode = retry_mode(info["mode"], stage)
+        if mode == "fresh" and self._music_settled(run_key, info["date"]):
+            mode = "create"  # keeps that music: a retry must not throw it away again
         return self._start(info["date"], mode, None, {"run": run_key, "stage": stage})
+
+    def _music_settled(self, key: str, date: str) -> bool:
+        """Did this run already save its new music, or was the day made again after it?"""
+        events = progress.read_events(self.dir / key / "events.jsonl")
+        if any(e.get("stage") == "asset_resolver" and e.get("status") == "done" for e in events):
+            return True
+        mine = read_json(self.dir / key / "run.json") or {}
+        others = (read_json(d / "run.json") for d in self.dir.iterdir() if d.name != key)
+        return any(o and o.get("date") == date and o["started"] > mine["started"]
+                   for o in others)  # fmt: skip
 
     def _start(self, date: str, mode: str, simulate, retry_from: dict | None) -> dict:
         with self.lock:

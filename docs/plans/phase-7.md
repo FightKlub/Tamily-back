@@ -123,5 +123,12 @@ history was public by design.
   fail; solved problems said "the run stopped here"; a stalled run's clock kept counting.
 - **For Phase 8:** a one-word made-up author name read back at 0.80 (limit 0.85) in the video check, so
   short real names may be flagged; check with real names. No author has a Tamil name saved yet.
+- **Code review (2026-12-20):** no blockers; the locked texts stay exact. Fixed: hashtags, invisible
+  characters and Tamil endings could slip past the repeat check; a late Draft/Save answer could
+  replace text typed for another day; a run stopped by its entry said "went on"; Re-render was
+  offered after a text change; Retry on a fresh run could throw its new music away; a failed start
+  was hidden in a minimised window; an author's name being typed had no unsaved warning; a month
+  changed somewhere else now keeps the typed text. Left as is: old wording in
+  `.claude/hooks/guard.py`; a run may show `stalled` for up to 30 s after the laptop wakes.
 
 ## Gate result

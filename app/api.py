@@ -53,8 +53,9 @@ def run_detail(s: AppSettings, key: str) -> dict:
         raise ApiError("run not found", 404)
     own = s.runs / key / "config"  # a test run's copy
     entries = ce.all_entries(own if own.is_dir() else s.config_dir)
-    r["quote"] = next((e.get("quote") or "" for e in entries
-                       if str(e.get("date")) == r["date"]), "")  # fmt: skip
+    entry = next((e for e in entries if str(e.get("date")) == r["date"]), {})
+    r["quote"] = entry.get("quote") or ""
+    r["own_colour"] = bool(entry.get("background"))
     return r
 
 
@@ -115,7 +116,8 @@ def build_routes(s: AppSettings, runs: Runs | None = None) -> Routes:
             history = runs.commit_history()
         return {**out, "history": history}
 
-    r.add_get("/api/day", lambda q, b: files.day_files(store, output_dir(s), q.get("d")))
+    r.add_get("/api/day", lambda q, b: files.day_files(store, output_dir(s), q.get("d"),
+                                                        s.config_dir))  # fmt: skip
     r.add_get_prefix("/api/files/", get_file)
     r.add_post("/api/delete", delete)
     r.add_post("/api/open_folder", lambda q, b: files.open_folder(output_dir(s), b.get("date"),

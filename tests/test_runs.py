@@ -282,6 +282,21 @@ def test_retry_from_a_build_stage_rerenders(runs):
 
 
 @linux
+def test_retry_never_throws_new_music_away(runs):
+    """A fresh run that saved its new track, or an older one, is retried with that music."""
+    key = runs.create("2026-12-15", "fresh")["run"]
+    wait_done(runs, key)
+    first = runs.retry(key, "director")
+    assert first["mode"] == "fresh"  # it never got to its music
+    wait_done(runs, first["run"])
+    with (runs.dir / first["run"] / "events.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"stage": "asset_resolver", "status": "done"}) + "\n")
+    second = runs.retry(first["run"], "director")
+    assert second["mode"] == "create"
+    wait_done(runs, second["run"])
+
+
+@linux
 def test_history_is_committed_after_a_run(runs, monkeypatch):
     monkeypatch.setenv("FAKE_HISTORY", str(runs.config_dir / "history.json"))
     n = int(git(runs.repo, "rev-list", "--count", "HEAD"))

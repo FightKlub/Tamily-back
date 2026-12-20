@@ -262,8 +262,7 @@ def save_entry(config_dir: Path, raw: object, sha: str | None, repo: Path, push:
     p = content_file(config_dir, month)
     with git.LOCK:
         if version(p) != sha:
-            raise ApiError("This month was changed since you opened it: reload, then save again.",
-                           409)  # fmt: skip
+            raise ApiError("Not saved: this month was changed somewhere else meanwhile.", 409)
         problems = entry_problems(entry, config_dir)
         if problems:
             raise ApiError(" ".join(problems))
@@ -294,7 +293,7 @@ def save_author(config_dir: Path, author_id: object, name_ta: object, sha: str |
     p = config_dir / "authors.yaml"
     with git.LOCK:
         if version(p) != sha:
-            raise ApiError("The author list was changed since you opened it: reload.", 409)
+            raise ApiError("The author list was changed meanwhile. Press Save name again.", 409)
         _author_unlocked(config_dir, author_id, name_ta)
         text = put_author_name(p.read_text("utf-8"), author_id, name_ta)  # type: ignore[arg-type]
         return _write_commit(config_dir, "authors.yaml", text,

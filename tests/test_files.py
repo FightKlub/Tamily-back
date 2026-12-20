@@ -13,12 +13,15 @@ import time
 from pathlib import Path
 
 import pytest
+import yaml
 
+from agent.plan import load_entry
 from app import files
 from app.api import AppSettings, build_routes, startup
 from app.config_edit import all_entries
 from app.server import ApiError, serve
 from tools import history_file
+from tools.assets import text_key
 from tools.storage import LocalStorage, put_json
 from tools.validate_config import DEFAULT_CONFIG, ROOT, validate
 
@@ -282,14 +285,36 @@ def test_day_says_what_there_is(server, env):
         return json.loads(body)
 
     d = day()
-    assert not d["video"] and not d["music_saved"] and d["upload"] is None
+    assert not d["video"] and d["no_rerender"] == "music" and d["upload"] is None
     folder = make_output(out, DAY)
     fill_day(store, DAY, [track(1)])
     (folder / files.CHECK_NOTE).write_bytes(b"look")
     d = day()
-    assert d["video"] and d["version"] and d["music_saved"]
+    assert d["video"] and d["version"]
     assert d["upload"] == "title\n" and d["check"] == "look"
     assert call(port, "GET", "/api/day?d=x")[0] == 400
+
+
+def test_rerender_is_offered_only_for_the_same_approved_text(env):
+    cfg, store, _ = env
+    entry = {**ENTRY, "approved": True, "translation_en": "T", "meaning": ENTRY["quote"]}
+    month = cfg / "content" / f"{DAY[:7]}.yaml"
+
+    def write(e: dict) -> None:
+        month.write_text(yaml.safe_dump([e], allow_unicode=True), "utf-8")
+
+    write(entry)
+    fill_day(store, DAY, [track(1)])
+    saved = json.loads(store.get(f"entries/{DAY}/assets.json"))
+    key = text_key(load_entry(DAY, cfg).texts())
+    put_json(store, f"entries/{DAY}/assets.json", {**saved, "date": DAY, "text_key": key})
+    assert files.no_rerender(store, cfg, DAY) is None
+    write({**entry, "translation_en": "Another"})
+    assert files.no_rerender(store, cfg, DAY) == "text"
+    write({**entry, "approved": False})
+    assert files.no_rerender(store, cfg, DAY) == "entry"
+    fill_day(store, "2099-01-01", [track(2)])
+    assert files.no_rerender(store, cfg, "2099-01-01") is None
 
 
 def test_startup_cleans_and_commits(server, env):

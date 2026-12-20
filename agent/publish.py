@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import unicodedata
 from pathlib import Path
 
 from agent.llm import LLM, LLMError
@@ -66,12 +67,24 @@ def title_of(answer: dict) -> str:
 
 def _words(text: str) -> list[str]:
     # \w leaves out the Tamil vowel signs and pulli, so it would cut words into single letters
-    return re.findall(r"[\w\u0b80-\u0bff]+", quote_key(text).lower())
+    seen = "".join(c for c in quote_key(text) if unicodedata.category(c) != "Cf")  # invisible
+    return re.findall(r"[\w\u0b80-\u0bff]+", seen.lower())
 
 
 def _grams(words: list[str], n: int) -> set[str]:
     n = min(n, len(words))
     return {" ".join(words[i : i + n]) for i in range(len(words) - n + 1)} if n else set()
+
+
+def _glued(words: list[str], n: int) -> set[str]:
+    """The same runs written as one word, like in a hashtag (very short ones prove nothing)."""
+    return {g for g in (s.replace(" ", "") for s in _grams(words, n)) if len(g) >= 6}
+
+
+def _name_stems(words: list[str]) -> list[str]:
+    """Tamil endings replace the last vowel sign or pulli of a name: compare without it."""
+    stems = [re.sub(r"[\u0bbe-\u0bcd\u0bd7]+$", "", w) for w in words]
+    return [s for s in stems if len(s) >= 3]
 
 
 def repeats_locked_text(answer: dict, plan: Plan) -> list[str]:
@@ -81,14 +94,21 @@ def repeats_locked_text(answer: dict, plan: Plan) -> list[str]:
     out = []
     locked = {"quote": (plan.quote, 2), "author_ta": (plan.author_ta, 1),
               "meaning": (plan.meaning, 2), "translation": (plan.translation, 4)}  # fmt: skip
-    for field in ("title_ta", "title_en", "line_ta", "line_en"):
-        got = str(answer.get(field, ""))
-        gw = " " + " ".join(_words(got)) + " "
+    tags = answer.get("hashtags")
+    tags = " ".join(map(str, tags)) if isinstance(tags, list) else ""
+    for field in ("title_ta", "title_en", "line_ta", "line_en", "hashtags"):
+        got = tags.replace("#", " ").replace("_", " ") if field == "hashtags" else \
+            str(answer.get(field, ""))  # fmt: skip
+        tokens = _words(got)
+        gw = " " + " ".join(tokens) + " "
         for name, (text, n) in locked.items():
             words = _words(text)
             if not words or not gw.strip():
                 continue
-            hit = any(f" {g} " in gw for g in _grams(words, n))
+            hit = any(f" {g} " in gw for g in _grams(words, n)) \
+                or any(g in t for g in _glued(words, n) for t in tokens)  # fmt: skip
+            if name == "author_ta":
+                hit = hit or any(t.startswith(s) for s in _name_stems(words) for t in tokens)
             if hit or similarity(text, got) >= NEAR_COPY:
                 out.append(f"upload text: {field} repeats the {name} (only code may copy it)")
     return out
@@ -180,8 +200,12 @@ def upload_text(plan: Plan, author_en: str, llm: LLM, settings: AgentSettings,
                 break
     missing = [p for p in PARTS if p not in good]
     if good and missing:
-        why = {"title": "title from the template", "line_ta": "no Tamil line",
-               "line_en": "no English line", "hashtags": "only the standard hashtags"}
+        why = {
+            "title": "title from the template",
+            "line_ta": "no Tamil line",
+            "line_en": "no English line",
+            "hashtags": "only the standard hashtags",
+        }
         problems.insert(0, "Gemini's text used in part: " + ", ".join(why[p] for p in missing))
     lines = [str(good.get(k, "")).strip() for k in ("line_ta", "line_en")]
     text = compose(plan, str(good.get("title") or fallback_title(plan, author_en)), lines,
@@ -239,8 +263,15 @@ def check_note(faults: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def publish(store: Storage, plan: Plan, video: Path, upload: str, workdir: Path,
-            output_dir: Path | None = None, flagged_faults: list[dict] | None = None) -> list[str]:
+def publish(
+    store: Storage,
+    plan: Plan,
+    video: Path,
+    upload: str,
+    workdir: Path,
+    output_dir: Path | None = None,
+    flagged_faults: list[dict] | None = None,
+) -> list[str]:
     """`flagged_faults` (a flagged Short) adds CHECK-BEFORE-UPLOAD.txt next to it; a later
     Short of that day that passed removes the note."""
     folder = entry_prefix(plan.date)  # also checks the date: no path tricks in the output folder

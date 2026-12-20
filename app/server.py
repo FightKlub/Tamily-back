@@ -129,8 +129,9 @@ def make_handler(routes: Routes, site: Path | None, port: int,
             if status == 206:
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
             fixed = urlsplit(self.path).path.startswith("/_next/static/")  # names hold a hash
-            self.send_header("Cache-Control", "max-age=31536000, immutable" if fixed
-                             else "no-store")  # a re-made Short never shows the old video
+            self.send_header(
+                "Cache-Control", "max-age=31536000, immutable" if fixed else "no-store"
+            )  # a re-made Short never shows the old video
             self.end_headers()
             if head or not size:
                 return

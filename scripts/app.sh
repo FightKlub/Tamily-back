@@ -13,4 +13,5 @@ if [ ! -x "$py" ] || ! cmp -s uv.lock "$stamp"; then
   uv sync -q
   cp uv.lock "$stamp"
 fi
+[ "${1:-}" = --prepare ] && exit 0  # the start window waits for this part before the server
 exec "$py" -m app "$@"
