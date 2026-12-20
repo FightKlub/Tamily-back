@@ -105,5 +105,23 @@ None new. The front has no keys at all after slice 3; the old Supabase publishab
 history was public by design.
 
 ## Progress log
+- 2026-12-19/20: slices 1-7 built and pushed (both repos).
+- **Upload text:** the constant fallback was mostly our own check, which cut Tamil words at vowel
+  signs (`docs/decisions.md`). 5 real answers each: 0 fully accepted before, 3 after; good parts of
+  the rest are kept. All real Shorts made since then had Gemini's full text.
+- **Browser test** (`npm run e2e`, Edge, fake Gemini + music): 14 of 14. Panel every 5.0 s.
+- **Real browser test** (`npm run e2e -- --real`, real Gemini + GPU, throwaway clone): 13 of 13 on
+  2026-12-20. New Short 3 min; Re-render 12 s with the same track and colour; Regenerate fresh 3 min
+  with a new track and colour, the old one `discarded`; a render failure + Retry stage reused the music.
+  Panel: typically every 5 s, longest gap 20.5 s while the music model loads (laptop busy). The real
+  test therefore allows one gap up to 30 s; the fast test allows 7.5 s.
+- **Start file:** cold 4 s, already running 0.3 s, after a source change 16 s, port taken: says so.
+- **Closing the window during a Generate:** reopened at once, the run goes on and finishes; left
+  closed, WSL shuts down after about 16 s, the run stops and shows `stalled` with Retry stage. The
+  Progress page says to keep the window open.
+- Found by these tests and fixed: test runs reused music, so "graphics card not found" could not
+  fail; solved problems said "the run stopped here"; a stalled run's clock kept counting.
+- **For Phase 8:** a one-word made-up author name read back at 0.80 (limit 0.85) in the video check, so
+  short real names may be flagged; check with real names. No author has a Tamil name saved yet.
 
 ## Gate result
