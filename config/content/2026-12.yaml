@@ -5,6 +5,16 @@
 # background / music / layout: leave "" to let the Director fill them from styles.yaml.
 # translation_en / meaning: Gemini draft edited by the owner; locked once approved: true.
 
+- date: 2026-12-01
+  quote: "அகர முதல எழுத்தெல்லாம் ஆதி\nபகவன் முதற்றே உலகு."
+  author_id: "thiruvalluvar"
+  source: "Kural 1, கடவுள் வாழ்த்து"
+  background: "deep teak"
+  music: "Veena, soft tanpura drone, contemplative mood, 62 BPM, no vocals."
+  layout: "centered_serif"
+  meaning: "எல்லா எழுத்துகளுக்கும் அகரம் முதலானது. அதுபோல் உலகிற்கும் இறைவனே முதன்மையானவன்"
+  translation_en: "Just as A begins all letters, the Divine is the beginning of the world"
+  approved: true
 - date: 2026-12-15
   quote: "யாதும் ஊரே யாவரும் கேளிர்"
   author_id: kaniyan-poongundranar
