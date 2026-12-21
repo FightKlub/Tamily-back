@@ -92,5 +92,17 @@
     "mood": "reflective",
     "status": "published",
     "flagged": false
+  },
+  {
+    "date": "2026-12-05",
+    "quote": "கூட்டத்தின் குரலில் வாழ்பவன், தன் சிந்தனையின் குரலை இழக்கிறான்.",
+    "background": "#354B46",
+    "music": "1980s South Indian film music, instrumental interlude, soft grand piano and nylon guitar, slow cello melody, quiet string orchestra, thoughtful and wistful, vintage analog recording, 64 BPM, no vocals",
+    "music_seed": 918517854,
+    "music_track": "reflective-music-2026-12-05-084940",
+    "layout": "left_aligned",
+    "mood": "reflective",
+    "status": "published",
+    "flagged": false
   }
 ]
