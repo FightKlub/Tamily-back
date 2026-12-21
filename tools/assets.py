@@ -31,7 +31,7 @@ def text_key(texts: Texts) -> str:
     """SHA-256 of the exact UTF-8 bytes of the four locked texts. Nothing is normalised: a
     changed joiner or space is a changed entry."""
     parts = (texts.quote, texts.author_ta, texts.translation, texts.meaning)
-    return hashlib.sha256(SEP.join(p.encode("utf-8") for p in parts)).hexdigest()
+    return hashlib.sha256(SEP.join((p or "").encode("utf-8") for p in parts)).hexdigest()
 
 
 def assets_path(date: str) -> str:

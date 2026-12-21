@@ -18,10 +18,10 @@ SCHEMA = {
 
 def prompt(quote: str, author_en: str, source: str) -> str:
     return "\n".join(line for line in [
-        "You help the owner of a channel of Tamil wisdom. Read this line by a Tamil writer or "
-        "leader.",
+        "You help the owner of a channel of Tamil wisdom. Read this line"
+        + (" by a Tamil writer or leader." if author_en else "."),
         f"Line: {quote}",
-        f"Author: {author_en}",
+        f"Author: {author_en}" if author_en else "",
         f"Source: {source}" if source else "",
         "Write two drafts for the owner to edit:",
         "1. translation_en: a faithful, natural English translation, one sentence, at most 25 "

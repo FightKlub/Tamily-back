@@ -21,6 +21,7 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config"
+NO_AUTHOR = "none"  # author_id of an entry shown without any author line (owner 2026-12-21)
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{6}")
 
 # Words that must never appear in a music prompt (hard rule 3: describe sound, never name an
@@ -167,6 +168,8 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
     by_id = {a["id"]: a for a in authors}
     for dup in sorted({i for i in ids if ids.count(i) > 1}):
         problems.append(f"authors.yaml: duplicate id '{dup}'")
+    if NO_AUTHOR in ids:
+        problems.append(f"authors.yaml: id '{NO_AUTHOR}' is reserved for 'no author'")
     nums = [a["number"] for a in authors]
     for dup in sorted({n for n in nums if nums.count(n) > 1}):
         problems.append(f"authors.yaml: duplicate number {dup}")
@@ -201,7 +204,7 @@ def validate(config_dir: Path = DEFAULT_CONFIG) -> list[str]:
             if history_quotes.get(key, set()) - {str(e["date"])}:  # same day = the Short itself
                 problems.append(f"{where}: quote already made (history.json)")
             author = by_id.get(e["author_id"])
-            if author is None:
+            if author is None and e["author_id"] != NO_AUTHOR:
                 problems.append(f"{where}: author_id '{e['author_id']}' not in authors.yaml")
             if e["layout"] and e["layout"] not in layouts:
                 problems.append(f"{where}: layout '{e['layout']}' not in styles.yaml")

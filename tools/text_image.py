@@ -10,6 +10,7 @@ Needs Pillow with libraqm for correct Tamil shaping (Linux / WSL / CI).
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -29,9 +30,13 @@ AUTHOR_PREFIX = "— "
 @dataclass(frozen=True)
 class Texts:
     quote: str
-    author_ta: str
+    author_ta: str | None  # None = the owner chose "No author": no author line at all
     translation: str
     meaning: str
+
+    def shown(self, order: Iterable[str]) -> list[str]:
+        """The blocks this Short really has, in the layout's order."""
+        return [n for n in order if n != "author" or self.author_ta is not None]
 
     def block(self, name: str) -> str:
         if name == "author":
@@ -134,7 +139,8 @@ def _try_layout(texts: Texts, layout: dict, fonts: dict[str, Path], scale: float
     max_w = layout["max_width_px"]
     planned = []
     total_h = 0
-    for name in layout["order"]:
+    names = texts.shown(layout["order"])
+    for name in names:
         size = max(1, round(layout["sizes"][name] * scale))
         font = _font(fonts["tamil" if name in TAMIL_BLOCKS else "english"], size)
         lines = _wrap(texts.block(name), font, max_w)
@@ -145,8 +151,10 @@ def _try_layout(texts: Texts, layout: dict, fonts: dict[str, Path], scale: float
         planned.append((name, font, size, lines, line_h, h))
         total_h += h
     gaps = [gap] * (len(planned) - 1)
-    if _author_quote_right(layout):  # author sits close under the quote, like a signature
-        gaps[layout["order"].index("author") - 1] = round(gap / 3)
+    if "author" in names and _author_quote_right(
+        layout
+    ):  # author sits close under the quote, like a signature
+        gaps[names.index("author") - 1] = round(gap / 3)
     total_h += sum(gaps)
 
     top = round(layout["block_center_y"] * H - total_h / 2)
@@ -165,7 +173,8 @@ def build_text_image(
     fonts: dict[str, Path],
     text_colour: str,
 ) -> TextImage:
-    """Lay out and draw the four blocks; wrap first, then shrink (min 70 %), else RenderError."""
+    """Lay out and draw the blocks (no author line if author_ta is None); wrap
+    first, then shrink (min 70 %), else RenderError."""
     if features.check("raqm") is not True:
         raise RenderError(
             "font",
@@ -175,7 +184,7 @@ def build_text_image(
     for name in BLOCKS:
         if name != "author" and not texts.block(name).strip():
             raise RenderError("text", f"block '{name}' is empty")
-    if not texts.author_ta.strip():
+    if texts.author_ta is not None and not texts.author_ta.strip():
         raise RenderError("text", "author name in Tamil (name_ta) is empty")
 
     scale = 1.0

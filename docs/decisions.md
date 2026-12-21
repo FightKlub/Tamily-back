@@ -259,3 +259,6 @@ here with a date. Never decide silently.
   leaves the GPU before the audio decode (`offload_dit_to_cpu`): 154 s per track instead of 230 s.
   The final prompts (18 new tracks): 8.07 / 7.35, better than the old ones in every mood except
   "proud" (quality 7.81 against 7.83, enjoyment 7.38 against 7.01).
+- 2026-12-21 — **Owner: a "No author" choice** for lines no writer said (for example "inspired by"
+  lines). Saved as `author_id: none`; the texts carry `author_ta = None`, so the line is left out, the
+  gap closes, and Gemini is told to name nobody. An empty Tamil name is still an error.

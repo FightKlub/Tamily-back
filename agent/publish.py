@@ -40,25 +40,30 @@ UPLOAD_SCHEMA = {
 
 
 def upload_prompt(plan: Plan, author_en: str) -> str:
-    return "\n".join([
-        "Write YouTube Shorts upload text for a 15-second video that shows this classic Tamil",
-        "quote with its English translation and Tamil meaning. Be respectful and simple.",
+    named = plan.author_ta is not None
+    return "\n".join(line for line in [
+        "Write YouTube Shorts upload text for a 15-second video that shows this "
+        + ("classic Tamil" if named else "Tamil"),
+        ("quote" if named else "thought") + " with its English translation and Tamil meaning.",
+        "Be respectful and simple.",
         f"Quote (Tamil): {plan.quote}",
-        f"Author: {author_en} ({plan.author_ta})",
-        f"Source: {plan.source}",
+        f"Author: {author_en} ({plan.author_ta})" if named else "",
+        f"Source: {plan.source}" if plan.source else "",
         f"English translation: {plan.translation}",
         f"Tamil meaning: {plan.meaning}",
         "Return: title_ta (a short Tamil title) and title_en (a short English title) - together",
         f"under {TITLE_MAX - 3} characters; line_ta and line_en (one sentence each about the",
         "idea); hashtags (3 to 5, each starting with #, no spaces). JSON only.",
         "The quote, author, translation and meaning are ALREADY printed next to your text, so:",
-        "- Never write the author's name, in Tamil or English, in any field; not who said it.",
+        "- Never write the author's name, in Tamil or English, in any field; not who said it."
+        if named else "- It has no named author: never name a person, and never call it old, "
+        "classic or a quote by anyone.",
         "- Never reuse two words in a row from the quote or the Tamil meaning, and no phrase from",
         "  the translation. Say the idea in different, everyday words.",
         "- Do not mention any channel name.",
         "Good title_ta: two to four new words naming the feeling or idea. Check each field against",
         "these rules before you answer.",
-    ])  # fmt: skip
+    ] if line)  # fmt: skip
 
 
 def title_of(answer: dict) -> str:
@@ -92,7 +97,7 @@ def repeats_locked_text(answer: dict, plan: Plan) -> list[str]:
     part. Gemini text that holds a run of their words (Tamil: 2 words in a row, English: 4) or a
     near copy is rejected; the code inserts the real texts itself."""
     out = []
-    locked = {"quote": (plan.quote, 2), "author_ta": (plan.author_ta, 1),
+    locked = {"quote": (plan.quote, 2), "author_ta": (plan.author_ta or "", 1),
               "meaning": (plan.meaning, 2), "translation": (plan.translation, 4)}  # fmt: skip
     tags = answer.get("hashtags")
     tags = " ".join(map(str, tags)) if isinstance(tags, list) else ""
@@ -160,7 +165,8 @@ def _hashtags(settings: AgentSettings, extra: list[str]) -> str:
 
 def compose(plan: Plan, title: str, lines: list[str], hashtags: str) -> str:
     """The file. The four locked texts are inserted here exactly as approved."""
-    parts = ["TITLE", title, "", "DESCRIPTION", plan.quote, "— " + plan.author_ta, "",
+    author = [] if plan.author_ta is None else ["— " + plan.author_ta]
+    parts = ["TITLE", title, "", "DESCRIPTION", plan.quote, *author, "",
              plan.translation, "", plan.meaning, ""]  # fmt: skip
     parts += [*[ln for ln in lines if ln], f"Source: {plan.source}" if plan.source else ""]
     parts += ["", "HASHTAGS", hashtags, ""]
@@ -168,6 +174,8 @@ def compose(plan: Plan, title: str, lines: list[str], hashtags: str) -> str:
 
 
 def fallback_title(plan: Plan, author_en: str) -> str:
+    if plan.author_ta is None:
+        return "A thought in Tamil"
     title = f"{plan.author_ta} | {author_en} — Tamil wisdom" if author_en else \
         f"{plan.author_ta} — Tamil wisdom"  # fmt: skip
     return title if len(title) <= TITLE_MAX else plan.author_ta[:TITLE_MAX]

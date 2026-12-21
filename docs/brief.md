@@ -40,7 +40,9 @@ Faceless YouTube channel for the Tamil-speaking community (Tamil Nadu + worldwid
 - On-screen text, top → bottom: (1) Tamil words, (2) "— Author" directly below, **author name in
   Tamil script**, (3) English translation, (4) meaning **written in Tamil**. All four appear
   **together, as a single still image, for the whole Short**, **slightly above centre** (clear of
-  YouTube's bottom UI). Not sequential, not animated.
+  YouTube's bottom UI). Not sequential, not animated. ⟨owner update 2026-12-21⟩ The owner can choose
+  **"No author"** for a day (`author_id: none`): then there is no author line at all, on the video or
+  in the upload text. A day with nothing chosen still cannot be approved.
 - **Fades:** 0.5 s fade-in and 0.5 s fade-out, picture and music together.
 - Owner prepares a **monthly content document**: one entry per day (Tamil text, author, source,
   meaning, English translation).

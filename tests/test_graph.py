@@ -277,3 +277,14 @@ def test_simulated_429_is_a_known_cause(agent_cfg, tmp_path):
 def test_simulated_unknown_error_has_log_tail_only(agent_cfg, tmp_path):
     with pytest.raises(RuntimeError):
         _run(agent_cfg, tmp_path, simulate="unknown_error")
+
+
+def test_no_author_goes_through_the_whole_pipeline(agent_cfg, tmp_path):
+    set_entry(agent_cfg, author_id="none", source="")
+    calls = Calls()
+    deps, store, _ = _deps(agent_cfg, tmp_path, calls)
+    state = run(AGENT_DATE, deps, Reporter(ListSink(), "t1", load_errors(agent_cfg)))
+    assert state["published"] and not state["flagged"] and state["plan"]["author_ta"] is None
+    assert "—" not in state["upload_text"] and state["entry"]["quote"] in state["upload_text"]
+    again = run(AGENT_DATE, deps, Reporter(ListSink(), "t2", load_errors(agent_cfg)), "rerender")
+    assert again["published"] and calls.music == 1  # the saved music still fits this entry

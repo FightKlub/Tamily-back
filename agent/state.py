@@ -26,7 +26,7 @@ class Entry(BaseModel):
     date: str
     quote: str
     author_id: str
-    author_ta: str
+    author_ta: str | None  # None = "No author"
     author_en: str = ""
     source: str = ""
     background: str = ""
@@ -46,7 +46,7 @@ class Plan(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=False)
     date: str
     quote: str
-    author_ta: str
+    author_ta: str | None  # None = "No author"
     translation: str
     meaning: str
     source: str = ""

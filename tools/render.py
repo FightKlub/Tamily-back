@@ -23,7 +23,7 @@ from pathlib import Path
 from tools.background import TO_709, breathing_chain, colour_source, resolve_colour
 from tools.errors import RenderError, stderr_tail
 from tools.text_image import TextImage, Texts, build_text_image, text_colour_for
-from tools.validate_config import DEFAULT_CONFIG, ROOT, load_yaml_text
+from tools.validate_config import DEFAULT_CONFIG, NO_AUTHOR, ROOT, load_yaml_text
 
 DURATION = 15.0
 FPS = 30
@@ -149,11 +149,12 @@ def job_from_config(date: str, music: Path, out: Path, colour: str | None, layou
         raise RenderError("text", f"no entry for {date} in {month.name}")
     authors = load_yaml_text((config_dir / "authors.yaml").read_text(encoding="utf-8"))
     author = next((a for a in authors if a["id"] == entry["author_id"]), None)
-    if author is None:
+    if author is None and entry["author_id"] != NO_AUTHOR:
         raise RenderError("text", f"author '{entry['author_id']}' not in authors.yaml")
     pick = (colour or "").strip() or (entry.get("background") or "").strip()
     hexc = resolve_colour(pick or styles["defaults"]["colour"], styles)
-    texts = Texts(entry["quote"], author["name_ta"], entry["translation_en"], entry["meaning"])
+    name_ta = author["name_ta"] if author else None
+    texts = Texts(entry["quote"], name_ta, entry["translation_en"], entry["meaning"])
     lay = layout or entry.get("layout") or styles["defaults"]["layout"]
     return RenderJob(texts, lay, hexc, music, out), styles
 

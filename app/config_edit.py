@@ -23,7 +23,7 @@ from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
 from app import git
 from app.server import ApiError
-from tools.validate_config import load_yaml_text, quote_key, validate
+from tools.validate_config import NO_AUTHOR, load_yaml_text, quote_key, validate
 
 TRIAL_DATE = "2099-01-01"
 TEXT_FIELDS = ("quote", "author_id", "source", "background", "music", "layout", "meaning",
@@ -142,8 +142,8 @@ def entry_problems(e: dict, config_dir: Path) -> list[str]:
     if not e["quote"].strip():
         p.append("The quote is empty.")
     author = next((a for a in authors if a["id"] == e["author_id"]), None)
-    if author is None:
-        p.append("Choose an author from the list.")
+    if author is None and e["author_id"] != NO_AUTHOR:
+        p.append('Choose an author from the list, or "No author".')
     if e["layout"] and e["layout"] not in (styles.get("layouts") or {}):
         p.append(f'Layout "{e["layout"]}" does not exist.')
     bg = e["background"].strip().lower()

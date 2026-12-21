@@ -15,7 +15,7 @@ from agent.llm import LLM, ask
 from agent.state import LOCKED, AgentSettings, Entry, Plan
 from tools.background import resolve_colour
 from tools.errors import RenderError
-from tools.validate_config import DEFAULT_CONFIG, load_yaml_text, quote_key
+from tools.validate_config import DEFAULT_CONFIG, NO_AUTHOR, load_yaml_text, quote_key
 
 
 class AgentStop(Exception):
@@ -40,11 +40,12 @@ def load_entry(date: str, config_dir: Path = DEFAULT_CONFIG) -> Entry:
         raise AgentStop(f"no entry for {date} in {month.name}")
     authors = load_yaml_text((config_dir / "authors.yaml").read_text(encoding="utf-8"))
     author = next((a for a in authors if a["id"] == raw["author_id"]), None)
-    if author is None:
+    if author is None and raw["author_id"] != NO_AUTHOR:
         raise AgentStop(f"author '{raw['author_id']}' is not in authors.yaml")
     return Entry(
         date=date, quote=raw["quote"], author_id=raw["author_id"],
-        author_ta=author.get("name_ta") or "", author_en=author.get("name_en") or "",
+        author_ta=(author.get("name_ta") or "") if author else None,
+        author_en=(author.get("name_en") or "") if author else "",
         source=raw.get("source") or "",
         background=raw.get("background") or "", music=raw.get("music") or "",
         layout=raw.get("layout") or "", meaning=raw.get("meaning") or "",
@@ -62,7 +63,8 @@ def check_entry(entry: Entry, history: list[dict]) -> None:
     Regenerate fresh before posting); the same quote on another date may not."""
     if not entry.approved:
         raise AgentStop(f"entry {entry.date} is not approved")
-    missing = [n for n in ("quote", "author_ta", "translation", "meaning") if not getattr(entry, n)]
+    missing = [n for n in LOCKED if not getattr(entry, n)
+               and not (n == "author_ta" and entry.author_id == NO_AUTHOR)]  # fmt: skip
     if missing:
         raise AgentStop(f"entry {entry.date} has empty {', '.join(missing)}")
     key = quote_key(entry.quote)
@@ -204,7 +206,7 @@ def validate_plan(plan: dict | None, entry: Entry, styles: dict, history: list[d
     problems = []
     for name in LOCKED:
         src = entry.translation if name == "translation" else getattr(entry, name)
-        if getattr(p, name).encode("utf-8") != src.encode("utf-8"):
+        if getattr(p, name) != src:  # str equality = same UTF-8 bytes; None = no author
             problems.append(f"text lock: plan {name} differs from the approved entry")
     if p.mood not in styles["music_moods"]:
         problems.append(f"mood '{p.mood}' is not in styles.yaml music_moods")

@@ -99,9 +99,9 @@ def check_text(video: Path, texts: Texts, layout: dict, colour_hex: str, styles:
     out = []
     names = [b.name for b in blocks]
     tops = [b.box[1] for b in blocks]
-    if names != list(layout.get("order", BLOCKS)) or tops != sorted(tops):
+    if names != texts.shown(layout.get("order", BLOCKS)) or tops != sorted(tops):
         out.append(fault("order", "render", f"blocks {names} not in order"))
-    if not TAMIL.search(texts.author_ta):
+    if texts.author_ta is not None and not TAMIL.search(texts.author_ta):
         out.append(fault("author", "render", "author name is not in Tamil script"))
     frame = _frame(video, MID_FRAME_S, workdir / "critic-mid.png")
     box = text_box(frame)
