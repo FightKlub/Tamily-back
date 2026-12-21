@@ -104,5 +104,17 @@
     "mood": "reflective",
     "status": "published",
     "flagged": false
+  },
+  {
+    "date": "2026-12-06",
+    "quote": "உண்மையை வெறுப்பவர்கள் பலர்; ஆனால் பொய்யை நம்புபவர்கள் அதைவிட அதிகம்.",
+    "background": "#343532",
+    "music": "1980s South Indian film music, instrumental interlude, sorrowful cello and soft string orchestra, gentle nylon guitar arpeggios, lonely flute, tender and aching, vintage analog recording, 60 BPM, no vocals",
+    "music_seed": 1335209210,
+    "music_track": "sad-music-2026-12-06-085453",
+    "layout": "left_aligned",
+    "mood": "sad",
+    "status": "published",
+    "flagged": false
   }
 ]
