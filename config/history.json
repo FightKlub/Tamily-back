@@ -80,5 +80,17 @@
     "mood": "reflective",
     "status": "published",
     "flagged": false
+  },
+  {
+    "date": "2026-12-04",
+    "quote": "மனிதனின் உண்மையான முகம், அவன் யாரும் பார்க்காதபோது வெளிப்படுகிறது.",
+    "background": "#79452F",
+    "music": "1980s South Indian film music, instrumental interlude, soft grand piano and nylon guitar, slow cello melody, quiet string orchestra, thoughtful and wistful, vintage analog recording, 64 BPM, no vocals",
+    "music_seed": 1601672230,
+    "music_track": "reflective-music-2026-12-04-084425",
+    "layout": "left_aligned",
+    "mood": "reflective",
+    "status": "published",
+    "flagged": false
   }
 ]
