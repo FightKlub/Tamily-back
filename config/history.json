@@ -140,5 +140,17 @@
     "mood": "proud",
     "status": "published",
     "flagged": true
+  },
+  {
+    "date": "2026-12-23",
+    "quote": "போய பிழையும் புகுதருவான் நின்றனவும்\nதீயினில் தூசாகும் செப்பேலோர் எம்பாவாய்.\n",
+    "background": "#625337",
+    "music": "1980s South Indian film music, devotional instrumental, gentle flute melody over hushed string orchestra, soft harp arpeggios and quiet organ, serene and peaceful, vintage analog recording, 60 BPM, no vocals",
+    "music_seed": 1524581779,
+    "music_track": "devotional-music-2026-12-23-052531",
+    "layout": "left_aligned",
+    "mood": "devotional",
+    "status": "published",
+    "flagged": false
   }
 ]
